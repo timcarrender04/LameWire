@@ -25,7 +25,7 @@ test("each 99-cent item has provenance, a matching file size and a PNG preview",
     const model = new URL("../" + item.filePath, import.meta.url);
     assert.ok(item.sizeBytes > 0);
     assert.equal(statSync(model).size, item.sizeBytes, item.id);
-    const image = readFileSync(new URL("../public" + item.thumbnail, import.meta.url));
+    const image = readFileSync(new URL("../app/public" + item.thumbnail, import.meta.url));
     assert.equal(image.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", item.id);
   }
 });
