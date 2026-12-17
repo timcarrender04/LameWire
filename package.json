@@ -1,26 +1,17 @@
 {
+  "private": true,
+  "workspaces": ["app", "backend"],
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "test": "tsx --test lib/*.test.ts"
-  },
-  "dependencies": {
-    "@heroui/react": "^3.2.9",
-    "@heroui/styles": "^3.2.9",
-    "next": "^15.5.29",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "stripe": "^23.2.0"
+    "dev": "concurrently -k -n web,api \"npm run dev --prefix app\" \"npm run dev --prefix backend\"",
+    "prebuild": "npm run contract:emit --prefix backend",
+    "build": "npm run build --prefix app",
+    "start": "npm run start --prefix app",
+    "test": "npm test --prefix backend",
+    "contract:emit": "npm run contract:emit --prefix backend",
+    "postinstall": "npm run skills:sync --prefix backend"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^26.6.12",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "postcss": "^8.5.35",
-    "tailwindcss": "^4.3.5",
-    "tsx": "^4.23.16",
-    "typescript": "^5.9.3"
+    "concurrently": "^9.2.1",
+    "prisma": "^8.0.0-rc.43"
   }
 }

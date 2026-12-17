@@ -1,0 +1,296 @@
+@import "@heroui/styles";
+
+/*
+ * LameWire grape + lemon palette. Hex lives only in this block.
+ * Component rules below reference the tokens, so one edit restyles the shell
+ * and HeroUI together.
+ */
+:root {
+  --grape-50: #f7f0ff;
+  --grape-100: #eadcff;
+  --grape-200: #d7c4ee;
+  --grape-300: #cbb6e4;
+  --grape-400: #c9a6ef;
+  --grape-500: #7b4bb8;
+  --grape-600: #5c348f;
+  --grape-700: #3a1d5c;
+  --grape-800: #2a1840;
+  --grape-900: #1a1024;
+  --grape-950: #0b0610;
+
+  --lemon-50: #fff8e0;
+  --lemon-100: #ffe9a0;
+  --lemon-200: #f8d56a;
+  --lemon-300: #f2c14e;
+  --lemon-400: #d9a62e;
+  --lemon-500: #b8860f;
+  --lemon-600: #8f680c;
+  --lemon-700: #6b4c09;
+  --lemon-800: #463208;
+  --lemon-900: #2a1e05;
+  --lemon-950: #140f02;
+
+  --background: #100c14;
+  --foreground: var(--grape-50);
+  --border: #140818;
+  --signal: #8dff78;
+
+  /* HeroUI primary is accent. Hover stays on grape-600 so label contrast holds. */
+  --accent: var(--grape-500);
+  --accent-foreground: var(--grape-50);
+  --accent-hover: var(--grape-600);
+  --focus: var(--lemon-300);
+
+  /* HeroUI has no secondary color role; these tokens feed .button--secondary. */
+  --secondary: var(--lemon-300);
+  --secondary-foreground: var(--grape-950);
+  --secondary-hover: var(--lemon-200);
+  --secondary-pressed: var(--lemon-400);
+
+  --surface: var(--grape-900);
+  --surface-foreground: var(--foreground);
+  --muted: color-mix(in srgb, var(--grape-200) 65%, var(--grape-900));
+
+  --font-retro: "Trebuchet MS", "Segoe UI", sans-serif;
+  --text-2xs: 0.72rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.82rem;
+  --text-base: 0.95rem;
+  --text-lg: 1.25rem;
+  --text-2xl: 2.25rem;
+}
+
+@theme inline {
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+}
+
+@layer components {
+  .button--secondary {
+    --button-bg: var(--secondary);
+    --button-bg-hover: var(--secondary-hover);
+    --button-bg-pressed: var(--secondary-pressed);
+    --button-fg: var(--secondary-foreground);
+  }
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.store {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+}
+
+.store-banner {
+  width: min(420px, 100%);
+  height: auto;
+  margin-bottom: 20px;
+}
+
+.store-kicker {
+  margin: 0 0 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: var(--text-xs);
+}
+
+.store h1 {
+  margin: 0 0 8px;
+  font-size: var(--text-2xl);
+}
+
+.store-lead,
+.store-note {
+  margin: 0;
+  max-width: 42rem;
+}
+
+.store-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 32px;
+  padding: 0;
+  list-style: none;
+}
+
+.store-price {
+  margin: 0 0 16px;
+  font-size: var(--text-lg);
+}
+
+.store-alert {
+  margin-top: 24px;
+}
+
+.store-back {
+  display: inline-block;
+  margin-top: 24px;
+}
+
+.lw-app {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--grape-950);
+  color: var(--foreground);
+  font-family: var(--font-retro);
+}
+
+.lw-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 42px;
+  padding: 0 10px 0 14px;
+  background: linear-gradient(180deg, var(--grape-600) 0%, var(--grape-700) 100%);
+  color: var(--grape-50);
+  border-bottom: 2px solid var(--border);
+  user-select: none;
+}
+
+.lw-title,
+.lw-tagline {
+  margin: 0;
+}
+
+.lw-title {
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  font-size: var(--text-sm);
+}
+
+.lw-title span {
+  color: var(--lemon-300);
+}
+
+.lw-tagline {
+  color: var(--grape-100);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+}
+
+.lw-titlebar-spacer,
+.lw-status-fill {
+  flex: 1;
+}
+
+.lw-window-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.lw-window-buttons span {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--grape-900);
+  background: var(--grape-400);
+}
+
+.lw-window-buttons span:nth-child(2) {
+  background: var(--lemon-300);
+}
+
+.lw-window-buttons span:nth-child(3) {
+  background: var(--grape-800);
+}
+
+.lw-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.lw-sidebar {
+  width: 188px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 10px;
+  background: var(--grape-900);
+  border-right: 2px solid var(--grape-950);
+}
+
+.lw-tab {
+  display: block;
+  padding: 8px 12px;
+  color: var(--grape-200);
+  text-decoration: none;
+  border: 2px solid transparent;
+  font-size: var(--text-base);
+}
+
+.lw-tab:hover {
+  background: color-mix(in srgb, var(--grape-800) 45%, var(--grape-900));
+}
+
+.lw-tab:focus-visible {
+  outline: 2px solid var(--lemon-300);
+  outline-offset: 2px;
+}
+
+.lw-tab[aria-current="page"] {
+  background: var(--grape-800);
+  border-color: var(--grape-500);
+  color: var(--grape-50);
+  box-shadow: inset 3px 0 0 var(--lemon-300);
+}
+
+.lw-main {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--grape-500) 16%, transparent), transparent 140px),
+    var(--background);
+}
+
+.lw-status {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 28px;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--grape-800) 40%, var(--grape-900));
+  border-top: 2px solid var(--grape-500);
+  color: var(--grape-300);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+}
+
+.lw-status-light {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--signal);
+  box-shadow: 0 0 6px var(--signal);
+}
+
+@media (max-width: 720px) {
+  .lw-tagline {
+    display: none;
+  }
+
+  .lw-body {
+    flex-direction: column;
+  }
+
+  .lw-sidebar {
+    width: auto;
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 2px solid var(--grape-950);
+  }
+
+  .lw-tab {
+    flex: none;
+  }
+}
