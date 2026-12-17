@@ -1,12 +1,17 @@
-import { randomUUID } from "node:crypto";
 import type Stripe from "stripe";
 import {
   CURRENCY,
   INTEGRATION_IDENTIFIER,
   UNIT_AMOUNT,
   getCatalogFile,
-} from "./catalog";
-import { withOrders, type Order } from "./orders";
+} from "../../shared/catalog";
+import {
+  attachCheckoutSession,
+  findOrderByRequestKey,
+  insertPendingOrder,
+  isUniqueViolation,
+  type Order,
+} from "./orders";
 
 const REQUEST_KEY =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -15,6 +20,44 @@ export class CheckoutError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "CheckoutError";
+  }
+}
+
+async function orderForRequest(input: {
+  requestKey: string;
+  fileId: string;
+  amount: number;
+  origin: string;
+  productName: string;
+}): Promise<Order> {
+  const existing = await findOrderByRequestKey(input.requestKey);
+  if (existing) {
+    if (existing.fileId !== input.fileId) {
+      throw new CheckoutError("Request key already used");
+    }
+    return existing;
+  }
+
+  try {
+    return await insertPendingOrder({
+      requestKey: input.requestKey,
+      fileId: input.fileId,
+      amount: input.amount,
+      currency: CURRENCY,
+      idempotencyKey: input.requestKey,
+      successUrl: `${input.origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancelUrl: `${input.origin}/checkout/cancelled`,
+      productName: input.productName,
+    });
+  } catch (error) {
+    if (!isUniqueViolation(error)) {
+      throw error;
+    }
+    const raced = await findOrderByRequestKey(input.requestKey);
+    if (!raced || raced.fileId !== input.fileId) {
+      throw new CheckoutError("Request key already used");
+    }
+    return raced;
   }
 }
 
@@ -35,34 +78,12 @@ export async function createCheckout(input: {
     throw new CheckoutError("Invalid origin");
   }
 
-  const order = await withOrders((store) => {
-    const existing = store.orders.find((item) => item.requestKey === input.requestKey);
-    if (existing) {
-      if (existing.fileId !== file.id) {
-        throw new CheckoutError("Request key already used");
-      }
-      return existing;
-    }
-
-    const created: Order = {
-      id: randomUUID(),
-      requestKey: input.requestKey,
-      fileId: file.id,
-      amount: UNIT_AMOUNT,
-      currency: CURRENCY,
-      status: "pending",
-      stripeSessionId: null,
-      sessionUrl: null,
-      idempotencyKey: input.requestKey,
-      createdAt: new Date().toISOString(),
-      params: {
-        success_url: `${input.origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${input.origin}/checkout/cancelled`,
-        product_name: file.name,
-      },
-    };
-    store.orders.push(created);
-    return created;
+  const order = await orderForRequest({
+    requestKey: input.requestKey,
+    fileId: file.id,
+    amount: UNIT_AMOUNT,
+    origin: input.origin,
+    productName: file.name,
   });
 
   if (order.sessionUrl) {
@@ -105,17 +126,13 @@ export async function createCheckout(input: {
     throw new CheckoutError("Checkout session has no URL");
   }
 
-  await withOrders((store) => {
-    const current = store.orders.find((item) => item.id === order.id);
-    if (!current) {
-      throw new CheckoutError("Order disappeared");
-    }
-    if (current.stripeSessionId && current.stripeSessionId !== session.id) {
-      throw new CheckoutError("Checkout session mismatch");
-    }
-    current.stripeSessionId = current.stripeSessionId ?? session.id;
-    current.sessionUrl = current.sessionUrl ?? session.url;
-  });
+  const saved = await attachCheckoutSession(order.id, { id: session.id, url: session.url });
+  if (saved === "missing") {
+    throw new CheckoutError("Order disappeared");
+  }
+  if (saved === "mismatch") {
+    throw new CheckoutError("Checkout session mismatch");
+  }
 
   return { url: session.url, orderId: order.id };
 }

@@ -2,7 +2,7 @@
 
 import { Card } from "@heroui/react";
 import { BuyButton } from "./buy-button";
-import type { CatalogFile } from "@/lib/catalog";
+import type { CatalogFile } from "@/shared/catalog";
 
 export function Catalog({ files }: { files: CatalogFile[] }) {
   return (

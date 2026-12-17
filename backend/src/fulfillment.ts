@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
-import { CURRENCY, UNIT_AMOUNT, getCatalogFile } from "./catalog";
-import { withOrders, type Order } from "./orders";
+import { CURRENCY, UNIT_AMOUNT, getCatalogFile } from "../../shared/catalog";
+import { consumeStripeEvent, hasProcessedEvent, updateOrder, type Order } from "./orders";
 
 const FULFILLMENT_EVENTS = new Set([
   "checkout.session.completed",
@@ -47,49 +47,37 @@ function nextStatus(session: Stripe.Checkout.Session, current: Order["status"]):
   return current;
 }
 
+function progressFor(session: Stripe.Checkout.Session, order: Order) {
+  if (!sessionMatchesOrder(session, order)) {
+    return null;
+  }
+  return {
+    status: nextStatus(session, order.status),
+    stripeSessionId: order.stripeSessionId ?? session.id,
+  };
+}
+
 export async function syncOrderFromSession(session: Stripe.Checkout.Session): Promise<void> {
   const orderId = sessionOrderId(session);
   if (!orderId) {
     return;
   }
-  await withOrders((store) => {
-    const order = store.orders.find((item) => item.id === orderId);
-    if (!order || !sessionMatchesOrder(session, order)) {
-      return;
-    }
-    order.status = nextStatus(session, order.status);
-    order.stripeSessionId = order.stripeSessionId ?? session.id;
-  });
+  await updateOrder(orderId, (order) => progressFor(session, order));
 }
 
 async function applyEvent(
   session: Stripe.Checkout.Session,
   eventId: string,
 ): Promise<ApplyResult> {
-  return withOrders((store) => {
-    if (store.processedEventIds.includes(eventId)) {
-      return { status: 200 };
-    }
-
-    const orderId = sessionOrderId(session);
-    if (!orderId) {
-      store.processedEventIds.push(eventId);
-      return { status: 200 };
-    }
-
-    const order = store.orders.find((item) => item.id === orderId);
-    if (!order) {
-      return { status: 500 };
-    }
-
-    if (sessionMatchesOrder(session, order)) {
-      order.status = nextStatus(session, order.status);
-      order.stripeSessionId = order.stripeSessionId ?? session.id;
-    }
-
-    store.processedEventIds.push(eventId);
-    return { status: 200 };
+  const result = await consumeStripeEvent({
+    eventId,
+    orderId: sessionOrderId(session),
+    decide: (order) => progressFor(session, order),
   });
+  if (result === "missing-order") {
+    return { status: 500 };
+  }
+  return { status: 200 };
 }
 
 export async function processWebhook(input: {
@@ -118,10 +106,7 @@ export async function processWebhook(input: {
     return { status: 400 };
   }
 
-  const alreadyProcessed = await withOrders((store) =>
-    store.processedEventIds.includes(event.id),
-  );
-  if (alreadyProcessed) {
+  if (await hasProcessedEvent(event.id)) {
     return { status: 200 };
   }
 

@@ -1,17 +1,22 @@
 import Image from "next/image";
+import { catalog } from "@/shared/catalog";
 import banner from "./public/lamewire-banner.png";
+import { Catalog } from "./catalog";
 
 export default function HomePage() {
   return (
-    <main className="coming-soon">
+    <main className="store">
       <Image
         src={banner}
         alt="LameWire. Plugged in. Barely trying."
         priority
-        sizes="(max-width: 768px) 100vw, 720px"
-        className="coming-soon-banner"
+        sizes="(max-width: 768px) 100vw, 420px"
+        className="store-banner"
       />
-      <p className="coming-soon-label">Coming soon</p>
+      <p className="store-kicker">Shared files</p>
+      <h1>Catalog</h1>
+      <p className="store-lead">STL prints. A buck each. Pay once, then download the file.</p>
+      <Catalog files={catalog} />
     </main>
   );
 }

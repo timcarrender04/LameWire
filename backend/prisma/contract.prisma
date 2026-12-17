@@ -1,0 +1,29 @@
+// use prisma-8
+
+enum OrderStatus {
+  @@type("pg/text@1")
+  pending = "pending"
+  paid    = "paid"
+  failed  = "failed"
+}
+
+model Order {
+  id              String      @id @onCreate(uuid())
+  requestKey      String      @unique
+  fileId          String
+  amount          Int
+  currency        String
+  status          OrderStatus @default(pending)
+  stripeSessionId String?     @unique
+  sessionUrl      String?
+  idempotencyKey  String      @unique
+  createdAt       DateTime    @default(now())
+  successUrl      String
+  cancelUrl       String
+  productName     String
+}
+
+model StripeEvent {
+  id          String   @id
+  processedAt DateTime @default(now())
+}

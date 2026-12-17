@@ -1,19 +1,14 @@
-import { describe, it, beforeEach, afterEach } from "node:test";
+import { describe, it, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import Stripe from "stripe";
 import { createCheckout } from "./checkout";
 import { processWebhook } from "./fulfillment";
-import { findOrder } from "./orders";
+import { clearOrdersForTests, findOrder, findOrderByRequestKey } from "./orders";
+import { db } from "../prisma/db";
 
 const WEBHOOK_SECRET = "whsec_test_secret_value";
 const ORIGIN = "http://localhost:3000";
 const REQUEST_KEY = "11111111-1111-4111-8111-111111111111";
-
-let ordersDir: string;
-let previousOrdersPath: string | undefined;
 
 function session(overrides: Partial<Stripe.Checkout.Session> = {}): Stripe.Checkout.Session {
   return {
@@ -45,18 +40,11 @@ function stripeWith(handlers: {
 }
 
 beforeEach(async () => {
-  ordersDir = await fs.mkdtemp(path.join(os.tmpdir(), "lamewire-orders-"));
-  previousOrdersPath = process.env.ORDERS_PATH;
-  process.env.ORDERS_PATH = path.join(ordersDir, "orders.json");
+  await clearOrdersForTests();
 });
 
-afterEach(async () => {
-  if (previousOrdersPath === undefined) {
-    delete process.env.ORDERS_PATH;
-  } else {
-    process.env.ORDERS_PATH = previousOrdersPath;
-  }
-  await fs.rm(ordersDir, { recursive: true, force: true });
+after(async () => {
+  await db.close();
 });
 
 describe("payments", { concurrency: 1 }, () => {
@@ -70,11 +58,9 @@ describe("checkout", () => {
         assert.equal(params?.managed_payments?.enabled, false);
         assert.equal(params?.payment_method_types, undefined);
         assert.equal(params?.line_items?.[0]?.price_data?.unit_amount, 99);
-        const raw = await fs.readFile(process.env.ORDERS_PATH!, "utf8");
-        const store = JSON.parse(raw) as { orders: Array<{ status: string; stripeSessionId: string | null }> };
-        assert.equal(store.orders.length, 1);
-        assert.equal(store.orders[0]?.status, "pending");
-        assert.equal(store.orders[0]?.stripeSessionId, null);
+        const pending = await findOrderByRequestKey(REQUEST_KEY);
+        assert.equal(pending?.status, "pending");
+        assert.equal(pending?.stripeSessionId, null);
         sawPendingOrder = true;
         return session();
       },
