@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ClearQueueOnSuccess } from "./clear-queue";
 
 export const dynamic = "force-dynamic";
 
@@ -63,12 +64,14 @@ export default async function SuccessPage({
   }
 
   const file = status.file;
+  const isPaid = status.paymentStatus === "paid" && Boolean(file);
 
   return (
     <main className="store">
-      <h1>{file ? "Payment confirmed" : "Payment not confirmed yet"}</h1>
-      {file ? (
+      <h1>{isPaid ? "Payment confirmed" : "Payment not confirmed yet"}</h1>
+      {isPaid && file ? (
         <>
+          <ClearQueueOnSuccess />
           <p>Stripe reports this checkout as paid. {file.name} is ready to download.</p>
           <p>
             <a href={`${publicApiUrl}/download/${sessionId}`}>{file.name}.stl</a>
