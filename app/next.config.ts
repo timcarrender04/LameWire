@@ -1,4 +1,9 @@
 import type { NextConfig } from "next";
+import path from "node:path";
+import { loadEnvConfig } from "@next/env";
+
+const appDir = process.cwd();
+loadEnvConfig(path.resolve(appDir, ".."));
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:3001";
 const devScript = process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'";
@@ -17,6 +22,10 @@ const contentSecurityPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  env: {
+    API_URL: process.env.API_URL ?? apiUrl,
+    NEXT_PUBLIC_API_URL: apiUrl,
+  },
   async headers() {
     return [
       {

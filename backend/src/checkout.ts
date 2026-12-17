@@ -4,7 +4,7 @@ import {
   INTEGRATION_IDENTIFIER,
   UNIT_AMOUNT,
   getCatalogFile,
-} from "../../shared/catalog";
+} from "../../app/src/shared/catalog";
 import {
   attachCheckoutSession,
   findOrderByRequestKey,

@@ -1,5 +1,5 @@
 import type Stripe from "stripe";
-import { CURRENCY, UNIT_AMOUNT, getCatalogFile } from "../../shared/catalog";
+import { CURRENCY, UNIT_AMOUNT, getCatalogFile } from "../../app/src/shared/catalog";
 import { consumeStripeEvent, hasProcessedEvent, updateOrder, type Order } from "./orders";
 
 const FULFILLMENT_EVENTS = new Set([
