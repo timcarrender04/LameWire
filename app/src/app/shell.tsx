@@ -6,6 +6,7 @@ import { catalog } from "@/shared/catalog";
 
 const tabs = [
   { href: "/", label: "Catalog" },
+  { href: "/wishlist", label: "Wishlist" },
   { href: "/queue", label: "Queue" },
   { href: "/library", label: "Library" },
   { href: "/monitor", label: "Monitor" },

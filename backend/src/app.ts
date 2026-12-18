@@ -1,6 +1,11 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { CheckoutError, createCheckout } from "./checkout";
+import {
+  addUserFavorite,
+  listUserFavoriteIds,
+  removeUserFavorite,
+} from "./favorites";
 import { paidCatalogFile, processWebhook, syncOrderFromSession } from "./fulfillment";
 import { getStripe } from "./stripe";
 import { readCatalogStl } from "./stl";
@@ -16,6 +21,17 @@ const checkoutCors = cors({
   allowMethods: ["POST", "OPTIONS"],
   allowHeaders: ["Content-Type"],
 });
+
+const favoritesCors = cors({
+  origin: frontendOrigin(),
+  allowMethods: ["GET", "POST", "DELETE", "OPTIONS"],
+  allowHeaders: ["Content-Type", "x-user-id"],
+});
+
+function signedInUserId(c: { req: { header: (name: string) => string | undefined } }): string | null {
+  const userId = c.req.header("x-user-id")?.trim();
+  return userId ? userId : null;
+}
 
 export const app = new Hono();
 
@@ -115,4 +131,41 @@ app.post("/webhooks/stripe", async (c) => {
   } catch {
     return c.body(null, 500);
   }
+});
+
+app.use("/favorites", favoritesCors);
+app.use("/favorites/*", favoritesCors);
+
+app.get("/favorites", async (c) => {
+  const userId = signedInUserId(c);
+  if (!userId) {
+    return c.json({ error: "Sign in required" }, 401);
+  }
+  const fileIds = await listUserFavoriteIds(userId);
+  return c.json({ fileIds }, 200);
+});
+
+app.post("/favorites/:fileId", async (c) => {
+  const userId = signedInUserId(c);
+  if (!userId) {
+    return c.json({ error: "Sign in required" }, 401);
+  }
+  const fileId = c.req.param("fileId");
+  const result = await addUserFavorite(userId, fileId);
+  if (result === "invalid-file") {
+    return c.json({ error: "Unknown catalog file" }, 404);
+  }
+  const fileIds = await listUserFavoriteIds(userId);
+  return c.json({ fileIds }, 200);
+});
+
+app.delete("/favorites/:fileId", async (c) => {
+  const userId = signedInUserId(c);
+  if (!userId) {
+    return c.json({ error: "Sign in required" }, 401);
+  }
+  const fileId = c.req.param("fileId");
+  await removeUserFavorite(userId, fileId);
+  const fileIds = await listUserFavoriteIds(userId);
+  return c.json({ fileIds }, 200);
 });
