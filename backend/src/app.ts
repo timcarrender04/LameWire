@@ -1,3 +1,4 @@
+import { getLiveStoreStats, isAdminUser } from "./monitor";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { CheckoutError, createCheckout } from "./checkout";
@@ -168,4 +169,24 @@ app.delete("/favorites/:fileId", async (c) => {
   await removeUserFavorite(userId, fileId);
   const fileIds = await listUserFavoriteIds(userId);
   return c.json({ fileIds }, 200);
+});
+
+const monitorCors = cors({
+  origin: frontendOrigin(),
+  allowMethods: ["GET", "OPTIONS"],
+  allowHeaders: ["Content-Type", "x-user-id"],
+});
+
+app.use("/monitor/*", monitorCors);
+
+app.get("/monitor/stats", async (c) => {
+  const userId = signedInUserId(c);
+  if (!userId) {
+    return c.json({ error: "Sign in required" }, 401);
+  }
+  if (!isAdminUser(userId)) {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+  const stats = await getLiveStoreStats();
+  return c.json(stats, 200);
 });

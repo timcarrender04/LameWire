@@ -2,9 +2,17 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 
+export type AppUser = {
+    id: string;
+    email: string;
+    role?: "member" | "admin";
+};
+
 type FavoritesContextValue = {
-    user: { id: string; email: string } | null;
-    signInAsDemoUser: (email?: string) => void;
+    user: AppUser | null;
+    isAdmin: boolean;
+    signInAsDemoUser: () => void;
+    signInAsAdmin: () => void;
     signOut: () => void;
     favoriteIds: Set<string>;
     isFavorite: (fileId: string) => boolean;
@@ -18,9 +26,10 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001").rep
 const STORAGE_KEY = "lamewire.user";
 
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
-    const [user, setUser] = useState<{ id: string; email: string } | null>({
+    const [user, setUser] = useState<AppUser | null>({
         id: "user_demo_1",
         email: "maker@lamewire.local",
+        role: "member",
     });
     const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
     const [loading, setLoading] = useState(true);
@@ -54,7 +63,7 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
                     setFavoriteIds(new Set(data.fileIds ?? []));
                 }
             })
-            .catch(() => { })
+            .catch(() => {})
             .finally(() => {
                 if (!cancelled) {
                     setLoading(false);
@@ -66,8 +75,22 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
         };
     }, [user]);
 
-    const signInAsDemoUser = useCallback((email = "maker@lamewire.local") => {
-        const next = { id: `user_${email.toLowerCase().replace(/[^a-z0-9]/g, "_")}`, email };
+    const signInAsDemoUser = useCallback(() => {
+        const next: AppUser = {
+            id: "user_demo_1",
+            email: "maker@lamewire.local",
+            role: "member",
+        };
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        setUser(next);
+    }, []);
+
+    const signInAsAdmin = useCallback(() => {
+        const next: AppUser = {
+            id: "user_admin_1",
+            email: "admin@lamewire.local",
+            role: "admin",
+        };
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
         setUser(next);
     }, []);
@@ -84,11 +107,8 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
 
     const toggleFavorite = useCallback(
         async (fileId: string) => {
-            if (!user) {
-                return;
-            }
+            if (!user) return;
             const currentlyFavorited = favoriteIds.has(fileId);
-
             setFavoriteIds((prev) => {
                 const next = new Set(prev);
                 if (currentlyFavorited) {
@@ -125,9 +145,21 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
         [user, favoriteIds],
     );
 
+    const isAdmin = user?.role === "admin" || user?.id === "user_admin_1";
+
     return (
         <FavoritesContext.Provider
-            value={{ user, signInAsDemoUser, signOut, favoriteIds, isFavorite, toggleFavorite, loading }}
+            value={{
+                user,
+                isAdmin,
+                signInAsDemoUser,
+                signInAsAdmin,
+                signOut,
+                favoriteIds,
+                isFavorite,
+                toggleFavorite,
+                loading,
+            }}
         >
             {children}
         </FavoritesContext.Provider>
