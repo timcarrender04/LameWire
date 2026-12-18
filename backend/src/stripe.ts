@@ -9,7 +9,7 @@ export function getStripe(): Stripe {
   }
   if (!client) {
     client = new Stripe(key, {
-      apiVersion: "2026-11-18.endive",
+      apiVersion: "2026-12-16.endive",
       appInfo: { name: "LameWire", url: "https://lamewire.com" },
     });
   }
