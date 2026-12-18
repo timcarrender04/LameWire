@@ -115,7 +115,7 @@ export async function attachCheckoutSession(
     if (row.stripeSessionId === session.id && row.sessionUrl) {
       return "ok";
     }
-    await tx.orm.public.Order.where({ id: orderId }).update({
+    await tx.orm.public.Order.where({ id: orderId }).updateAll({
       stripeSessionId: row.stripeSessionId ?? session.id,
       sessionUrl: row.sessionUrl ?? session.url,
     });
@@ -141,7 +141,7 @@ export async function updateOrder(
     if (!next) {
       return;
     }
-    await tx.orm.public.Order.where({ id: orderId }).update({
+    await tx.orm.public.Order.where({ id: orderId }).updateAll({
       status: next.status,
       stripeSessionId: next.stripeSessionId,
     });
@@ -166,7 +166,7 @@ export async function consumeStripeEvent(input: {
       }
       const next = input.decide(toOrder(row));
       if (next) {
-        await tx.orm.public.Order.where({ id: input.orderId }).update({
+        await tx.orm.public.Order.where({ id: input.orderId }).updateAll({
           status: next.status,
           stripeSessionId: next.stripeSessionId,
         });
