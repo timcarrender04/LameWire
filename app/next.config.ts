@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
   env: {
     API_URL: process.env.API_URL ?? apiUrl,
     NEXT_PUBLIC_API_URL: apiUrl,
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "",
   },
   async headers() {
     return [
