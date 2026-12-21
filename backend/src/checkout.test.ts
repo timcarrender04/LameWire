@@ -58,6 +58,7 @@ describe("checkout", () => {
         assert.equal(params?.managed_payments?.enabled, false);
         assert.equal(params?.payment_method_types, undefined);
         assert.equal(params?.line_items?.[0]?.price_data?.unit_amount, 99);
+        assert.equal(params?.cancel_url, `${ORIGIN}/queue?cancelled=true`);
         const pending = await findOrderByRequestKey(REQUEST_KEY);
         assert.equal(pending?.status, "pending");
         assert.equal(pending?.stripeSessionId, null);
