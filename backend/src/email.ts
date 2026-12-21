@@ -1,14 +1,8 @@
 import nodemailer from "nodemailer";
+import { formatDownloadEmail, type DownloadEmailPayload } from "./download-email-template";
 
-export type DownloadEmailPayload = {
-    to: string;
-    sessionId: string;
-    items: Array<{
-        id: string;
-        name: string;
-        downloadUrl: string;
-    }>;
-};
+// Preserve the delivery module's existing public interface for fulfillment.
+export { formatDownloadEmail, type DownloadEmailPayload } from "./download-email-template";
 
 export type EmailSender = (payload: DownloadEmailPayload) => Promise<void>;
 
@@ -18,32 +12,6 @@ export function buildDownloadUrl(
 ): string {
     const base = apiUrl.replace(/\/+$/, "");
     return `${base}/download/${encodeURIComponent(sessionId)}`;
-}
-
-export function formatDownloadEmail(payload: DownloadEmailPayload): {
-    subject: string;
-    text: string;
-    html: string;
-} {
-    const lines = payload.items.map(
-        (item) => `- ${item.name} (${item.id}.stl): ${item.downloadUrl}`,
-    );
-    const htmlItems = payload.items
-        .map(
-            (item) =>
-                `<li><strong>${item.name}</strong> (${item.id}.stl): <a href="${item.downloadUrl}">Download STL</a></li>`,
-        )
-        .join("");
-
-    return {
-        subject: `Your Lamewire Download Link${payload.items.length > 1 ? "s" : ""}`,
-        text: [
-            "Thank you for your purchase! You can download your 3D model file(s) anytime using the link(s) below:",
-            "",
-            ...lines,
-        ].join("\n"),
-        html: `<p>Thank you for your purchase! You can download your 3D model file(s) anytime using the link(s) below:</p><ul>${htmlItems}</ul>`,
-    };
 }
 
 export const defaultEmailSender: EmailSender = async (payload) => {

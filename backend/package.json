@@ -6,6 +6,8 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "test": "DATABASE_URL=postgresql://lamewire:lamewire@localhost:5433/lamewire_test tsx --test src/*.test.ts",
+    "test:email": "tsx --test src/email-template.test.ts",
+    "preview:email": "tsx scripts/preview-email.ts",
     "contract:emit": "prisma contract emit",
     "skills:sync": "prisma skills sync || exit 0"
   },
