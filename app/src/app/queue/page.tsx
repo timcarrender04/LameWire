@@ -1,24 +1,21 @@
+"use client";
+
+import { use } from "react";
 import { CancelledCheckoutNotice } from "./cancelled-checkout-notice";
 
-export default async function QueuePage({
+import { Button, Card } from "@heroui/react";
+import { BuyButton } from "../buy-button";
+import { useDownloadQueue } from "@/context/DownloadQueueContext";
+
+export default function QueuePage({
   searchParams,
 }: {
   searchParams: Promise<{ cancelled?: string | string[] }>;
 }) {
-  const params = await searchParams;
-  return (
-    <main className="store">
-      <p className="store-kicker">Transfers</p>
-      <h1 id="queue-heading" tabIndex={-1}>Queue</h1>
-      <CancelledCheckoutNotice cancelled={params.cancelled === "true"} />
-      <p className="store-lead">No files are waiting to download.</p>
-"use client";
-
-import { Button, Card } from "@heroui/react";
-import { useDownloadQueue } from "@/context/DownloadQueueContext";
-
-export default function QueuePage() {
+  const { cancelled } = use(searchParams);
   const { queue, removeFromQueue, clearQueue, total } = useDownloadQueue();
+
+  const fileIds = queue.map((file) => file.id);
 
   return (
     <main className="store">
@@ -32,19 +29,23 @@ export default function QueuePage() {
           flexWrap: "wrap",
         }}
       >
-        <h1>Queue ({queue.length})</h1>
-        <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+        <h1 id="queue-heading" tabIndex={-1}>Queue ({queue.length})</h1>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "1rem" }}>
           <p className="store-price" style={{ margin: 0 }}>
             Total: ${total}
           </p>
           {queue.length > 0 && (
-            <Button variant="danger" onPress={clearQueue}>
-              Clear All
-            </Button>
+            <>
+              <BuyButton key={fileIds.join(",")} fileIds={fileIds} label="Checkout with Stripe" />
+              <Button variant="danger" onPress={clearQueue}>
+                Clear All
+              </Button>
+            </>
           )}
         </div>
       </div>
 
+      <CancelledCheckoutNotice cancelled={cancelled === "true"} />
       {queue.length === 0 ? (
         <p className="store-lead">No files are waiting to download.</p>
       ) : (

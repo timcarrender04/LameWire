@@ -7,7 +7,7 @@ const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
 type SessionStatus = {
   paymentStatus: string;
-  file: { id: string; name: string } | null;
+  files: { id: string; name: string }[];
 };
 
 function missingCheckout() {
@@ -29,8 +29,7 @@ export default async function SuccessPage({
 }) {
   const { session_id: sessionId } = await searchParams;
   const apiUrl = process.env.API_URL;
-  const publicApiUrl = process.env.NEXT_PUBLIC_API_URL;
-  if (!sessionId || !SESSION_ID.test(sessionId) || !apiUrl || !publicApiUrl) {
+  if (!sessionId || !SESSION_ID.test(sessionId) || !apiUrl) {
     return missingCheckout();
   }
 
@@ -63,19 +62,23 @@ export default async function SuccessPage({
     );
   }
 
-  const file = status.file;
-  const isPaid = status.paymentStatus === "paid" && Boolean(file);
+  const files = status.files;
+  const isPaid = status.paymentStatus === "paid" && files.length > 0;
 
   return (
     <main className="store">
       <h1>{isPaid ? "Payment confirmed" : "Payment not confirmed yet"}</h1>
-      {isPaid && file ? (
+      {isPaid ? (
         <>
-          <ClearQueueOnSuccess />
-          <p>Stripe reports this checkout as paid. {file.name} is ready to download.</p>
-          <p>
-            <a href={`${publicApiUrl}/download/${sessionId}`}>{file.name}.stl</a>
-          </p>
+          <ClearQueueOnSuccess fileIds={files.map((file) => file.id)} />
+          <p>Your downloads are ready.</p>
+          {files.map((file) => (
+            <p key={file.id}>
+              <a href={`/api/download/${sessionId}?fileId=${encodeURIComponent(file.id)}`}>
+                {file.name}.stl
+              </a>
+            </p>
+          ))}
         </>
       ) : (
         <p>

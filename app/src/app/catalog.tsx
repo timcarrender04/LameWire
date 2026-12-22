@@ -43,7 +43,7 @@ export function Catalog({ files }: { files: CatalogFile[] }) {
                   >
                     {queued ? "In Queue" : "Add to Queue"}
                   </Button>
-                  <BuyButton fileId={file.id} />
+                  <BuyButton fileIds={[file.id]} label={`Buy for ${priceLabel(file.priceCents)}`} />
                 </div>
               </Card.Content>
             </Card>
