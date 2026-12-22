@@ -55,3 +55,38 @@ Open http://localhost:3000.
 npm run build
 npm start
 ```
+
+## Production Deployment
+
+LameWire runs as two workspaces (`backend` Hono API + PostgreSQL, and `app` Next.js frontend). Set all environment variables in your hosting provider's dashboard—never commit secrets to Git.
+
+### 1. Database
+Provision a hosted PostgreSQL instance (e.g., Neon Free Tier) and copy its connection string as `DATABASE_URL`.
+
+### 2. Backend (`backend/`)
+- Set the service root directory to `backend`.
+- Configure environment variables:
+  - `DATABASE_URL`
+  - `FRONTEND_ORIGIN` (public URL of the deployed `app` service)
+  - `API_URL` (public URL of this `backend` service, used in email download links)
+  - `STRIPE_SECRET_KEY` (Stripe test-mode key, `sk_test_...`)
+  - `STRIPE_WEBHOOK_SECRET` (added in Step 3)
+  - `SMTP_HOST`, `EMAIL_FROM`, `EMAIL_CONTACT_ADDRESS`, and optional `EMAIL_UNSUBSCRIBE_URL`
+- Deploy the service and record its public URL (`https://<backend-host>`).
+
+### 3. Stripe Production Webhook (Test Mode)
+1. In the Stripe Dashboard (Test mode), open **Developers -> Webhooks** and add an endpoint pointing to `https://<backend-host>/webhooks/stripe`.
+2. Select the checkout completion event handled by `backend/src/app.ts`.
+3. Copy the endpoint signing secret (`whsec_...`), set it as `STRIPE_WEBHOOK_SECRET` on the `backend` host, and redeploy `backend`.
+
+### 4. Frontend (`app/`)
+- Set the service root directory to `app`.
+- Configure environment variables:
+  - `NEXT_PUBLIC_API_URL=https://<backend-host>`
+  - `API_URL=https://<backend-host>`
+- Build with `npm run build` and start with `npm start`.
+
+### 5. Post-Deploy Verification
+1. Open the live `app` URL and complete a Stripe test-mode purchase.
+2. Confirm `POST /webhooks/stripe` receives `200` responses in Stripe.
+3. Redeploy from a clean commit following Steps 2–4 and verify the site still loads and handles checkout.
