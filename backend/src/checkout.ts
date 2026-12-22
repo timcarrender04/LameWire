@@ -46,7 +46,7 @@ async function orderForRequest(input: {
       currency: CURRENCY,
       idempotencyKey: input.requestKey,
       successUrl: `${input.origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancelUrl: `${input.origin}/checkout/cancelled`,
+      cancelUrl: `${input.origin}/queue?cancelled=true`,
       productName: input.productName,
     });
   } catch (error) {

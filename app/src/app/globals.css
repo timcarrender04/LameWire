@@ -142,6 +142,31 @@ body {
   margin-top: 24px;
 }
 
+.checkout-cancel-notice {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--lemon-300);
+  background: var(--surface);
+}
+
+.checkout-cancel-notice p {
+  margin: 0 0 12px;
+}
+
+.checkout-cancel-dismiss {
+  padding: 8px 12px;
+  border: 1px solid var(--lemon-300);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.checkout-cancel-dismiss:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
 .lw-app {
   height: 100dvh;
   display: flex;
