@@ -140,3 +140,14 @@ npm run contract:emit
 ```
 
 From the repo root, `npm test` and `npm run dev` forward into this package. Tests need the Docker Postgres container running.
+
+## Local webhooks
+
+With `npm run dev` running:
+
+```bash
+stripe listen --forward-to localhost:3001/webhooks/stripe
+```
+
+Copy the printed `whsec_...` value into the root `.env` as
+`STRIPE_WEBHOOK_SECRET`, then restart the API.
