@@ -66,6 +66,24 @@ describe("payments", { concurrency: 1 }, () => {
           return session();
         },
       });
+describe("checkout", () => {
+  it("records the order before calling Stripe", async () => {
+    let sawPendingOrder = false;
+    const stripe = stripeWith({
+      create: async (params) => {
+        assert.equal(params?.ui_mode, "hosted_page");
+        assert.equal(params?.mode, "payment");
+        assert.equal(params?.managed_payments?.enabled, false);
+        assert.equal(params?.payment_method_types, undefined);
+        assert.equal(params?.line_items?.[0]?.price_data?.unit_amount, 99);
+        assert.equal(params?.cancel_url, `${ORIGIN}/queue?cancelled=true`);
+        const pending = await findOrderByRequestKey(REQUEST_KEY);
+        assert.equal(pending?.status, "pending");
+        assert.equal(pending?.stripeSessionId, null);
+        sawPendingOrder = true;
+        return session();
+      },
+    });
 
       const result = await createCheckout({
         fileId: "fountain-pen-stand",

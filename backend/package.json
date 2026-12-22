@@ -8,6 +8,7 @@
     "test": "DATABASE_URL=postgresql://lamewire:lamewire@localhost:5433/lamewire_test tsx --test src/*.test.ts",
     "test:email": "tsx --test src/email-template.test.ts",
     "preview:email": "tsx scripts/preview-email.ts",
+    "test:env": "tsx --test src/env.test.ts",
     "contract:emit": "prisma contract emit",
     "skills:sync": "prisma skills sync || exit 0"
   },
