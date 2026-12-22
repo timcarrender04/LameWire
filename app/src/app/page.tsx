@@ -1,7 +1,8 @@
+import { Suspense } from "react";
 import Image from "next/image";
 import { catalog } from "@/shared/catalog";
 import banner from "./public/lamewire-banner.png";
-import { Catalog } from "./catalog";
+import { CatalogBrowser } from "./catalog-browser";
 
 export default function HomePage() {
   return (
@@ -16,7 +17,9 @@ export default function HomePage() {
       <p className="store-kicker">Shared files</p>
       <h1>Catalog</h1>
       <p className="store-lead">STL prints. A buck each. Pay once, then download the file.</p>
-      <Catalog files={catalog} />
+      <Suspense fallback={<p className="store-count">Loading files…</p>}>
+        <CatalogBrowser files={catalog} />
+      </Suspense>
     </main>
   );
 }
