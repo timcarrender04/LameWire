@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'e15fbbb56e65e3e7f867b0cb06f954aafebeae5ec5252ef3af6fba99c8e7157b'>;
+  StorageHashBase<'b518dc4c6822b7c72a3fcb6c05735ee3307374d6e99d4793a89c5985608918a3'>;
 export type ExecutionHash =
   ExecutionHashBase<'860850b58c9d483062499173bee5de7365b0083b09d59712bb6f13ee8c8a6328'>;
 export type ProfileHash =
@@ -329,6 +329,7 @@ export namespace Models {
     cancelUrl: FieldOutputTypes['public']['Order']['cancelUrl'];
     createdAt: FieldOutputTypes['public']['Order']['createdAt'];
     currency: FieldOutputTypes['public']['Order']['currency'];
+    downloadEmailSentAt: FieldOutputTypes['public']['Order']['downloadEmailSentAt'];
     fileId: FieldOutputTypes['public']['Order']['fileId'];
     id: FieldOutputTypes['public']['Order']['id'];
     idempotencyKey: FieldOutputTypes['public']['Order']['idempotencyKey'];
@@ -398,6 +399,13 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly downloadEmailSentAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
                   readonly many: false;
                 };
                 readonly fileId: {
@@ -539,6 +547,14 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly downloadEmailSentAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly fileId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -585,6 +601,7 @@ type ContractBase = Omit<
                 readonly cancelUrl: { readonly column: 'cancelUrl' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly currency: { readonly column: 'currency' };
+                readonly downloadEmailSentAt: { readonly column: 'downloadEmailSentAt' };
                 readonly fileId: { readonly column: 'fileId' };
                 readonly id: { readonly column: 'id' };
                 readonly idempotencyKey: { readonly column: 'idempotencyKey' };
