@@ -120,6 +120,14 @@ body {
   list-style: none;
 }
 
+.store-thumb {
+  display: block;
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  background: var(--grape-950);
+}
+
 .store-price {
   margin: 0 0 16px;
   font-size: var(--text-lg);
@@ -318,4 +326,49 @@ body {
   .lw-tab {
     flex: none;
   }
+}
+
+.store-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.store-filters label {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 200px;
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+}
+
+.store-filters input,
+.store-filters select {
+  padding: 8px;
+  font: inherit;
+  text-transform: none;
+  background: var(--background);
+  color: var(--foreground);
+  border: 2px solid var(--border);
+}
+
+.store-filters :focus-visible {
+  outline: 2px solid var(--lemon-300);
+  outline-offset: 2px;
+}
+
+.store-count {
+  margin: 16px 0 0;
+  font-size: var(--text-xs);
+}
+
+.store-count + .store-grid {
+  margin-top: 16px;
+}
+
+.store-empty {
+  padding: 32px 16px;
+  text-align: center;
+  border: 2px dashed var(--border);
 }
