@@ -142,5 +142,17 @@
     "thumbnail": "/images/catalog/usb-hub-holder.png",
     "license": "CC0-1.0",
     "sourceUrl": "https://github.com/srhoades/functional_3d_printing_designs/blob/d8c7b20196d6c686abbf60e0f7d5ec84304b5897/LG%2027GL63T%20Monitor%20Things/USB%20Hub%20Holder.stl"
+  },
+  {
+    "id": "portrait-medallion",
+    "title": "Santa Portrait Medallion",
+    "creator": "Hooah247",
+    "category": "Desk",
+    "priceCents": 99,
+    "filePath": "models/portrait-medallion.stl",
+    "sizeBytes": 23328084,
+    "thumbnail": "/images/catalog/portrait-medallion.png",
+    "license": "No redistribution license granted",
+    "sourceUrl": "https://github.com/Hooah247"
   }
 ]

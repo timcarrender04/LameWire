@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, useEffect, type ReactNode } from "react";
 import type { CatalogFile } from "@/shared/catalog";
 
 const STORAGE_KEY = "lamewire_download_queue";
@@ -11,6 +11,8 @@ type DownloadQueueContextValue = {
     addToQueue: (file: CatalogFile) => void;
     removeFromQueue: (id: string) => void;
     clearQueue: () => void;
+    removePurchased: (ids: string[]) => void;
+    isHydrated: boolean;
     isInQueue: (id: string) => boolean;
     total: string;
 };
@@ -58,6 +60,10 @@ export function DownloadQueueProvider({ children }: { children: ReactNode }) {
         setQueue((prev) => prev.filter((item) => item.id !== id));
     };
 
+    const removePurchased = useCallback((ids: string[]) => {
+        setQueue((prev) => prev.filter((file) => !ids.includes(file.id)));
+    }, []);
+
     const clearQueue = () => {
         setQueue([]);
     };
@@ -70,7 +76,7 @@ export function DownloadQueueProvider({ children }: { children: ReactNode }) {
 
     return (
         <DownloadQueueContext.Provider
-            value={{ queue, addToQueue, removeFromQueue, clearQueue, isInQueue, total }}
+            value={{ queue, removePurchased, isHydrated, addToQueue, removeFromQueue, clearQueue, isInQueue, total }}
         >
             {children}
         </DownloadQueueContext.Provider>

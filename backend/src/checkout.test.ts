@@ -2,13 +2,17 @@ import type { DownloadEmailPayload, EmailSender } from "./email";
 import { describe, it, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import Stripe from "stripe";
+import { app } from "./app";
+import { getStripe } from "./stripe";
 import { createCheckout } from "./checkout";
 import { processWebhook } from "./fulfillment";
 import { clearOrdersForTests, findOrder, findOrderByRequestKey } from "./orders";
 import { db } from "../prisma/db";
 
+process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
 const WEBHOOK_SECRET = "whsec_test_secret_value";
 const ORIGIN = "http://localhost:3000";
+process.env.FRONTEND_ORIGIN = ORIGIN;
 const REQUEST_KEY = "11111111-1111-4111-8111-111111111111";
 
 function session(overrides: Partial<Stripe.Checkout.Session> = {}): Stripe.Checkout.Session {
@@ -50,6 +54,63 @@ after(async () => {
 
 describe("payments", { concurrency: 1 }, () => {
   describe("checkout", () => {
+    it("charges two files at 99¢ each, ignores client prices and restricts downloads", async (t) => {
+      const ids = ["fountain-pen-stand", "spur-gear"];
+      const stripe = getStripe();
+      let paid = session();
+      const create = t.mock.method(stripe.checkout.sessions, "create", async (params: Stripe.Checkout.SessionCreateParams) => {
+        const orderId = params.client_reference_id!;
+        assert.equal(params.success_url, ORIGIN + "/checkout/success?session_id={CHECKOUT_SESSION_ID}");
+        assert.equal(params.cancel_url, ORIGIN + "/queue?cancelled=true");
+        assert.equal(params.metadata?.file_ids, ids.join(","));
+        assert.equal(params.discounts, undefined);
+        assert.equal(params.line_items?.length, 2);
+        for (const [i, line] of params.line_items!.entries()) {
+          assert.equal(line.quantity, 1);
+          assert.equal(line.price_data?.unit_amount, 99);
+          assert.equal(line.price_data?.currency, "usd");
+          assert.equal(line.price_data?.product_data?.metadata?.file_id, ids[i]);
+        }
+        assert.equal((await findOrder(orderId))?.amount, 198);
+        paid = session({ amount_total: 198, metadata: { order_id: orderId, file_ids: ids.join(",") } });
+        return paid;
+      });
+      const checkout = (fileIds: string[]) => app.request("/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileIds, requestKey: REQUEST_KEY, amount: 1, price: 1, discounts: ["fake"] }),
+      });
+      for (const invalid of [[], ["unknown"], [ids[0], ids[0]]]) {
+        assert.equal((await checkout(invalid)).status, 400);
+      }
+      assert.deepEqual(await (await checkout(ids)).json(), { url: paid.url });
+      assert.equal((await checkout(ids)).status, 200);
+      assert.equal((await checkout([ids[0]])).status, 400);
+      assert.equal(create.mock.callCount(), 1);
+
+      let current = paid;
+      t.mock.method(stripe.checkout.sessions, "retrieve", async () => current);
+      const download = (id: string) => app.request(`/download/${paid.id}?fileId=${id}`);
+      for (const mismatch of [
+        { payment_status: "unpaid" as const },
+        { amount_total: 99 },
+        { metadata: { ...paid.metadata, file_ids: "spur-gear,pen-cup" } },
+      ]) {
+        current = { ...paid, ...mismatch };
+        assert.equal((await download(ids[0])).status, 403);
+      }
+      current = paid;
+      const response = await app.request(`/checkout/sessions/${paid.id}`);
+      const status = await response.json() as { files: { id: string }[] };
+      assert.deepEqual(status.files.map((file) => file.id), ids);
+      for (const id of ids) {
+        const file = await download(id);
+        assert.equal(file.status, 200);
+        assert.equal(file.headers.get("Content-Type"), "model/stl");
+      }
+      assert.equal((await download("pen-cup")).status, 403);
+    });
+
     it("records the order before calling Stripe", async () => {
       let sawPendingOrder = false;
       const stripe = stripeWith({
@@ -59,6 +120,7 @@ describe("payments", { concurrency: 1 }, () => {
           assert.equal(params?.managed_payments?.enabled, false);
           assert.equal(params?.payment_method_types, undefined);
           assert.equal(params?.line_items?.[0]?.price_data?.unit_amount, 99);
+          assert.equal(params?.cancel_url, `${ORIGIN}/queue?cancelled=true`);
           const pending = await findOrderByRequestKey(REQUEST_KEY);
           assert.equal(pending?.status, "pending");
           assert.equal(pending?.stripeSessionId, null);
@@ -66,24 +128,6 @@ describe("payments", { concurrency: 1 }, () => {
           return session();
         },
       });
-describe("checkout", () => {
-  it("records the order before calling Stripe", async () => {
-    let sawPendingOrder = false;
-    const stripe = stripeWith({
-      create: async (params) => {
-        assert.equal(params?.ui_mode, "hosted_page");
-        assert.equal(params?.mode, "payment");
-        assert.equal(params?.managed_payments?.enabled, false);
-        assert.equal(params?.payment_method_types, undefined);
-        assert.equal(params?.line_items?.[0]?.price_data?.unit_amount, 99);
-        assert.equal(params?.cancel_url, `${ORIGIN}/queue?cancelled=true`);
-        const pending = await findOrderByRequestKey(REQUEST_KEY);
-        assert.equal(pending?.status, "pending");
-        assert.equal(pending?.stripeSessionId, null);
-        sawPendingOrder = true;
-        return session();
-      },
-    });
 
       const result = await createCheckout({
         fileId: "fountain-pen-stand",
@@ -325,6 +369,30 @@ describe("checkout", () => {
         stripe,
       });
       assert.equal(result.status, 400);
+    });
+
+    it("emails a separate download link for each paid queue item", async () => {
+      const fileIds = ["fountain-pen-stand", "portrait-medallion"];
+      const stripe = stripeWith({ create: async () => session() });
+      const { orderId } = await createCheckout({
+        fileIds, requestKey: REQUEST_KEY, origin: ORIGIN, stripe,
+      });
+      stripe.checkout.sessions.retrieve = async () => session({
+        amount_total: 198,
+        customer_details: { email: "buyer@example.com" } as Stripe.Checkout.Session.CustomerDetails,
+        metadata: { order_id: orderId, file_ids: fileIds.join(",") },
+      });
+      const sent: DownloadEmailPayload[] = [];
+      const result = await deliver(
+        stripe, "evt_queue", "checkout.session.completed", "cs_test_abc123",
+        async (payload) => { sent.push(payload); },
+      );
+      assert.equal(result.status, 200);
+      assert.equal(sent.length, 1);
+      assert.deepEqual(sent[0].items.map(item => item.id), fileIds);
+      for (const item of sent[0].items) {
+        assert.ok(item.downloadUrl.endsWith(`/download/cs_test_abc123?fileId=${item.id}`));
+      }
     });
 
     it("emails the buyer once with a working download link upon payment", async () => {

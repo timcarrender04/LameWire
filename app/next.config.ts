@@ -27,6 +27,14 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_API_URL: apiUrl,
     NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "",
   },
+  // Keep browser requests on the storefront origin, including cloud previews.
+  async rewrites() {
+    const backend = process.env.API_URL ?? apiUrl;
+    return [
+      { source: "/api/checkout", destination: backend + "/checkout" },
+      { source: "/api/download/:sessionId", destination: backend + "/download/:sessionId" },
+    ];
+  },
   async headers() {
     return [
       {
