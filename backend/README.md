@@ -111,17 +111,22 @@ Then add a migration that ends at the new contract. `contract.json` and `contrac
 
 ## Environment
 
-The API reads the repo-root `.env` (copy from `.env.example`).
+The API reads the repo-root `.env.local` (copy from `.env.example`), then legacy
+`.env` defaults. Host environment variables take precedence over both files.
 
 | Variable | Used for |
 | --- | --- |
+| `DEMO_MODE` | `true` disables all payment, webhook and paid-download routes (HTTP 503), without Stripe calls. |
 | `DATABASE_URL` | Postgres connection. |
 | `PORT` | Listen port. Defaults to `3001`. |
 | `FRONTEND_ORIGIN` | CORS on `POST /checkout`, and the Stripe success and cancel URLs. |
-| `STRIPE_SECRET_KEY` | Stripe API calls. Required. |
+| `STRIPE_SECRET_KEY` | Server-only Stripe API key. Required at startup outside demo mode. Use a test key for local development. |
 | `STRIPE_WEBHOOK_SECRET` | Signature check on `POST /webhooks/stripe`. |
 
 `NEXT_PUBLIC_API_URL` is for the Next.js app, not this server. Point it at this API so the Buy button and success page can reach it.
+`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is the browser-safe Stripe key; hosted
+Checkout currently redirects without needing Stripe.js. Never expose the secret
+key through Next.js configuration or a `NEXT_PUBLIC_` variable.
 
 ## Commands
 
