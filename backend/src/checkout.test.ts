@@ -67,7 +67,7 @@ describe("checkout", () => {
     });
 
     const result = await createCheckout({
-      fileId: "calibration-cube",
+      fileId: "fountain-pen-stand",
       requestKey: REQUEST_KEY,
       origin: ORIGIN,
       stripe,
@@ -89,7 +89,7 @@ describe("checkout", () => {
       },
     });
     const input = {
-      fileId: "calibration-cube",
+      fileId: "fountain-pen-stand",
       requestKey: REQUEST_KEY,
       origin: ORIGIN,
       stripe,
@@ -115,7 +115,7 @@ describe("checkout", () => {
       },
     });
     const input = {
-      fileId: "cable-clip",
+      fileId: "spur-gear",
       requestKey: REQUEST_KEY,
       origin: ORIGIN,
       stripe,
@@ -133,7 +133,7 @@ describe("checkout", () => {
       create: async (params) => {
         const orderId = params.client_reference_id!;
         const paid = session({
-          metadata: { order_id: orderId, file_id: "bench-hook" },
+          metadata: { order_id: orderId, file_id: "seasoning-holder" },
           client_reference_id: orderId,
         });
         stripe.checkout.sessions.retrieve = async () => paid;
@@ -159,7 +159,7 @@ describe("checkout", () => {
     });
 
     const result = await createCheckout({
-      fileId: "bench-hook",
+      fileId: "seasoning-holder",
       requestKey: REQUEST_KEY,
       origin: ORIGIN,
       stripe,
@@ -177,7 +177,7 @@ describe("webhooks", () => {
       create: async () => session(),
     });
     const created = await createCheckout({
-      fileId: "calibration-cube",
+      fileId: "fountain-pen-stand",
       requestKey: REQUEST_KEY,
       origin: ORIGIN,
       stripe,
@@ -216,7 +216,7 @@ describe("webhooks", () => {
       retrieve: async () => {
         retrieves += 1;
         return session({
-          metadata: { order_id: orderId, file_id: "calibration-cube" },
+          metadata: { order_id: orderId, file_id: "fountain-pen-stand" },
           client_reference_id: orderId,
         });
       },
@@ -237,7 +237,7 @@ describe("webhooks", () => {
       retrieve: async () =>
         session({
           payment_status: "paid",
-          metadata: { order_id: orderId, file_id: "calibration-cube" },
+          metadata: { order_id: orderId, file_id: "fountain-pen-stand" },
           client_reference_id: orderId,
         }),
     });
@@ -247,7 +247,7 @@ describe("webhooks", () => {
       session({
         payment_status: "unpaid",
         status: "complete",
-        metadata: { order_id: orderId, file_id: "calibration-cube" },
+        metadata: { order_id: orderId, file_id: "fountain-pen-stand" },
         client_reference_id: orderId,
       });
     const older = await deliver(
@@ -265,7 +265,7 @@ describe("webhooks", () => {
     const stripe = stripeWith({
       retrieve: async () =>
         session({
-          metadata: { order_id: "missing-order", file_id: "calibration-cube" },
+          metadata: { order_id: "missing-order", file_id: "fountain-pen-stand" },
           client_reference_id: "missing-order",
         }),
     });
@@ -285,7 +285,7 @@ describe("webhooks", () => {
       retrieve: async () =>
         session({
           amount_total: 500,
-          metadata: { order_id: orderId, file_id: "calibration-cube" },
+          metadata: { order_id: orderId, file_id: "fountain-pen-stand" },
           client_reference_id: orderId,
         }),
     });

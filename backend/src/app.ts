@@ -3,7 +3,7 @@ import { cors } from "hono/cors";
 import { CheckoutError, createCheckout } from "./checkout";
 import { paidCatalogFile, processWebhook, syncOrderFromSession } from "./fulfillment";
 import { getStripe } from "./stripe";
-import { stlFor } from "./stl";
+import { readCatalogStl } from "./stl";
 
 const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
@@ -81,7 +81,7 @@ app.get("/download/:sessionId", async (c) => {
     if (!file) {
       return c.text("Payment not confirmed", 403);
     }
-    const body = stlFor(file.name);
+    const body = readCatalogStl(file.filePath);
     return c.body(new Uint8Array(body), 200, {
       "Content-Type": "model/stl",
       "Content-Disposition": `attachment; filename="${file.id}.stl"`,
