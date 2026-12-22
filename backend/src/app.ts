@@ -9,6 +9,8 @@ import {
 } from "./favorites";
 import { paidCatalogFile, processWebhook, syncOrderFromSession } from "./fulfillment";
 import { getStripe } from "./stripe";
+import { stlFor } from "./stl";
+import { isDemoMode } from "./env";
 import { readCatalogStl } from "./stl";
 
 const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
@@ -35,6 +37,13 @@ function signedInUserId(c: { req: { header: (name: string) => string | undefined
 }
 
 export const app = new Hono();
+
+app.use("*", async (c, next) => {
+  if (isDemoMode() && c.req.method !== "OPTIONS") {
+    return c.json({ error: "Payments and paid downloads are disabled in demo mode" }, 503);
+  }
+  await next();
+});
 
 app.options("/checkout", checkoutCors);
 

@@ -115,7 +115,7 @@ export async function attachCheckoutSession(
     if (row.stripeSessionId === session.id && row.sessionUrl) {
       return "ok";
     }
-    await tx.orm.public.Order.where({ id: orderId }).updateAll({
+    await tx.orm.public.Order.where({ id: orderId }).updateAndCount({
       stripeSessionId: row.stripeSessionId ?? session.id,
       sessionUrl: row.sessionUrl ?? session.url,
     });
@@ -141,7 +141,7 @@ export async function updateOrder(
     if (!next) {
       return;
     }
-    await tx.orm.public.Order.where({ id: orderId }).updateAll({
+    await tx.orm.public.Order.where({ id: orderId }).updateAndCount({
       status: next.status,
       stripeSessionId: next.stripeSessionId,
     });
@@ -166,7 +166,7 @@ export async function consumeStripeEvent(input: {
       }
       const next = input.decide(toOrder(row));
       if (next) {
-        await tx.orm.public.Order.where({ id: input.orderId }).updateAll({
+        await tx.orm.public.Order.where({ id: input.orderId }).updateAndCount({
           status: next.status,
           stripeSessionId: next.stripeSessionId,
         });
@@ -182,6 +182,25 @@ export async function consumeStripeEvent(input: {
       throw error;
     }
     return "recorded";
+  });
+}
+
+export async function claimDownloadEmailSend(orderId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const row = await tx.orm.public.Order.where({ id: orderId }).forUpdate().first();
+    if (!row || row.status !== "paid" || row.downloadEmailSentAt !== null) {
+      return false;
+    }
+    await tx.orm.public.Order.where({ id: orderId }).updateAndCount({
+      downloadEmailSentAt: new Date(),
+    });
+    return true;
+  });
+}
+
+export async function clearDownloadEmailClaim(orderId: string): Promise<void> {
+  await db.orm.public.Order.where({ id: orderId }).updateAndCount({
+    downloadEmailSentAt: null,
   });
 }
 

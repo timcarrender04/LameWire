@@ -1,6 +1,18 @@
 import type Stripe from "stripe";
 import { CURRENCY, UNIT_AMOUNT, getCatalogFile } from "../../app/src/shared/catalog";
-import { consumeStripeEvent, hasProcessedEvent, updateOrder, type Order } from "./orders";
+import {
+  buildDownloadUrl,
+  defaultEmailSender,
+  type EmailSender,
+} from "./email";
+import {
+  claimDownloadEmailSend,
+  clearDownloadEmailClaim,
+  consumeStripeEvent,
+  hasProcessedEvent,
+  updateOrder,
+  type Order,
+} from "./orders";
 
 const FULFILLMENT_EVENTS = new Set([
   "checkout.session.completed",
@@ -68,6 +80,7 @@ export async function syncOrderFromSession(session: Stripe.Checkout.Session): Pr
 async function applyEvent(
   session: Stripe.Checkout.Session,
   eventId: string,
+  sendEmail: EmailSender = defaultEmailSender,
 ): Promise<ApplyResult> {
   const result = await consumeStripeEvent({
     eventId,
@@ -77,6 +90,38 @@ async function applyEvent(
   if (result === "missing-order") {
     return { status: 500 };
   }
+
+  if (result === "recorded") {
+    const orderId = sessionOrderId(session);
+    const file = paidCatalogFile(session);
+    const recipient = session.customer_details?.email;
+
+    if (orderId && file && recipient) {
+      const claimed = await claimDownloadEmailSend(orderId);
+      if (claimed) {
+        try {
+          await sendEmail({
+            to: recipient,
+            sessionId: session.id,
+            items: [
+              {
+                id: file.id,
+                name: file.name,
+                downloadUrl: buildDownloadUrl(session.id),
+              },
+            ],
+          });
+        } catch (error) {
+          await clearDownloadEmailClaim(orderId);
+          console.error(
+            `Failed to send download email for session ${session.id}:`,
+            error instanceof Error ? error.message : "unknown error",
+          );
+        }
+      }
+    }
+  }
+
   return { status: 200 };
 }
 
@@ -85,6 +130,7 @@ export async function processWebhook(input: {
   signature: string;
   webhookSecret: string;
   stripe: Stripe;
+  sendEmail?: EmailSender;
 }): Promise<{ status: 200 | 400 | 500 }> {
   let event: Stripe.Event;
   try {
@@ -117,7 +163,7 @@ export async function processWebhook(input: {
     return { status: 500 };
   }
 
-  return applyEvent(session, event.id);
+  return applyEvent(session, event.id, input.sendEmail);
 }
 
 export function paidCatalogFile(session: Stripe.Checkout.Session) {
