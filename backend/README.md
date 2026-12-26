@@ -69,6 +69,8 @@ Prices, currency, and the file ids live in `app/src/shared/catalog.ts`, which bo
 
 Send a nonempty array of distinct catalog IDs in `fileIds` and a UUID in `requestKey`. Reuse the key only to retry the same queue. The API still accepts a single `fileId`. Stripe receives one 99¢ line per file and comma-separated IDs in `metadata.file_ids`. The server stores the ordered IDs and names as JSON arrays in the existing text columns for multi-file orders. Single-file orders retain their scalar values and `file_id` metadata.
 
+**Bundle rule (#15)** — Exactly five distinct files cost $3.99. The API applies a 96¢ Stripe coupon automatically to five 99¢ lines. All other counts cost 99¢ per file, including four ($3.96), six ($5.94) and ten ($9.90). No stacking. The server retrieves the account’s bundle coupon or creates it on first use, so the Stripe key needs coupon read and write access. A mismatched total stops checkout before redirect.
+
 Checkout errors the buyer can fix (`Unknown file`, a reused request key, a bad UUID) come back as `400` with `{ error }`. Unexpected failures are `500` and the Stripe error text is only logged on the server.
 
 ## Orders and webhooks

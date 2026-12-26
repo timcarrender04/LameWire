@@ -6,6 +6,8 @@ import {
   UNIT_AMOUNT,
   getCatalogFile,
 } from "../../app/src/shared/catalog";
+import { queuePrice } from "../../app/src/shared/pricing";
+import { bundleCoupon } from "./bundle";
 import {
   attachCheckoutSession,
   findOrderByRequestKey,
@@ -89,7 +91,7 @@ export async function createCheckout(input: {
   const order = await orderForRequest({
     requestKey: input.requestKey,
     fileIds: ids,
-    amount: UNIT_AMOUNT * files.length,
+    amount: queuePrice(files.length).total,
     origin: input.origin,
     productNames: files.map((file) => file.name),
   });
@@ -98,9 +100,16 @@ export async function createCheckout(input: {
     return { url: order.sessionUrl, orderId: order.id };
   }
 
+  // Preserve the order's original price when retrying after a timeout.
+  const savings = order.fileIds.length * UNIT_AMOUNT - order.amount;
+  const discounts = savings > 0
+    ? [{ coupon: await bundleCoupon(input.stripe, savings) }]
+    : undefined;
+
   const session = await input.stripe.checkout.sessions.create(
     {
       mode: "payment",
+      discounts,
       ui_mode: "hosted_page",
       client_reference_id: order.id,
       metadata: {
@@ -129,6 +138,9 @@ export async function createCheckout(input: {
     { idempotencyKey: order.idempotencyKey },
   );
 
+  if (session.amount_total !== order.amount || session.currency !== order.currency) {
+    throw new Error("Stripe checkout total differs from the order");
+  }
   if (!session.url) {
     throw new CheckoutError("Checkout session has no URL");
   }

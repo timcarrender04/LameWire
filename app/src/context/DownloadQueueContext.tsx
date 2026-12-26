@@ -4,7 +4,6 @@ import { createContext, useCallback, useContext, useState, useEffect, type React
 import type { CatalogFile } from "@/shared/catalog";
 
 const STORAGE_KEY = "lamewire_download_queue";
-const PRICE_PER_FILE = 0.99;
 
 type DownloadQueueContextValue = {
     queue: CatalogFile[];
@@ -14,7 +13,6 @@ type DownloadQueueContextValue = {
     removePurchased: (ids: string[]) => void;
     isHydrated: boolean;
     isInQueue: (id: string) => boolean;
-    total: string;
 };
 
 const DownloadQueueContext = createContext<DownloadQueueContextValue | undefined>(undefined);
@@ -72,11 +70,9 @@ export function DownloadQueueProvider({ children }: { children: ReactNode }) {
         return queue.some((item) => item.id === id);
     };
 
-    const total = (queue.length * PRICE_PER_FILE).toFixed(2);
-
     return (
         <DownloadQueueContext.Provider
-            value={{ queue, removePurchased, isHydrated, addToQueue, removeFromQueue, clearQueue, isInQueue, total }}
+            value={{ queue, removePurchased, isHydrated, addToQueue, removeFromQueue, clearQueue, isInQueue }}
         >
             {children}
         </DownloadQueueContext.Provider>

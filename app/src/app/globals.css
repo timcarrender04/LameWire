@@ -372,3 +372,40 @@ body {
   text-align: center;
   border: 2px dashed var(--border);
 }
+
+.queue-summary,
+.queue-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.queue-summary {
+  justify-content: space-between;
+  padding: 18px;
+  margin: 18px 0;
+  border: 1px solid var(--grape-500);
+  border-radius: 12px;
+  background: linear-gradient(115deg, var(--grape-900), var(--grape-950));
+}
+
+.queue-savings {
+  color: var(--lemon-300);
+  font-weight: 600;
+  margin: 0;
+}
+
+.queue-total {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-total strong {
+  font-size: var(--text-2xl);
+}
+
+.queue-total s {
+  color: var(--grape-200);
+  margin-inline: 6px;
+}
