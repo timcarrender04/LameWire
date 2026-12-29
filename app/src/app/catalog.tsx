@@ -38,7 +38,7 @@ export function Catalog({ files }: { files: CatalogFile[] }) {
               </Card.Header>
               <Card.Content>
                 <p style={{ marginBottom: "0.75rem", fontWeight: 600 }}>
-                  {priceLabel(file.price)}
+                  {priceLabel(file.priceCents)}
                 </p>
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
                   <Button
@@ -47,7 +47,7 @@ export function Catalog({ files }: { files: CatalogFile[] }) {
                   >
                     {queued ? "In Queue" : "Add to Queue"}
                   </Button>
-                  <BuyButton fileId={file.id} />
+                  <BuyButton fileIds={[file.id]} label={`Buy for ${priceLabel(file.priceCents)}`} />
                   <button
                     type="button"
                     aria-pressed={favorited}
