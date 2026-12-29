@@ -9,7 +9,10 @@ export type DownloadEmailPayload = {
 export function formatDownloadEmail(
   payload: DownloadEmailPayload,
   branding: EmailBranding = {
-    contactEmail: process.env.EMAIL_CONTACT_ADDRESS ?? "support@lamewire.example",
+    contactEmail:
+      process.env.EMAIL_CONTACT_ADDRESS ??
+      process.env.CONTACT_RECIPIENT_EMAIL ??
+      "support@lamewire.example",
     unsubscribeUrl: process.env.EMAIL_UNSUBSCRIBE_URL || undefined,
   },
 ): EmailMessage {
