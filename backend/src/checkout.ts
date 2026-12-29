@@ -105,8 +105,10 @@ export async function createCheckout(input: {
       client_reference_id: order.id,
       metadata: {
         order_id: order.id,
-        file_ids: order.fileIds.join(","),
-        ...(order.fileIds.length === 1 ? { file_id: order.fileIds[0] } : {}),
+        // Single-file retries must match sessions created before queue checkout.
+        ...(order.fileIds.length === 1
+          ? { file_id: order.fileIds[0] }
+          : { file_ids: order.fileIds.join(",") }),
       },
       line_items: order.fileIds.map((id, index) => ({
         quantity: 1,
