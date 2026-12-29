@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { Shell } from "./shell";
 import { DownloadQueueProvider } from "@/context/DownloadQueueContext";
+import { FavoritesProvider } from "@/context/FavoritesContext";
 
 export const metadata: Metadata = {
   title: "LameWire",
@@ -14,7 +15,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {/* HeroUI v3 is configured by @heroui/styles in globals.css. v3 has no provider component. */}
         <DownloadQueueProvider>
-          <Shell>{children}</Shell>
+          <FavoritesProvider>
+            <Shell>{children}</Shell>
+          </FavoritesProvider>
         </DownloadQueueProvider>
       </body>
     </html>
