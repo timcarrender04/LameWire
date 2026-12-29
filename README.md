@@ -55,3 +55,31 @@ Open http://localhost:3000.
 npm run build
 npm start
 ```
+
+## Staging & Production Deployment
+
+LameWire runs as two workspaces (`backend` Hono API + PostgreSQL, and `app` Next.js frontend). Set all secrets in the host environment—never commit real values to Git.
+
+### 1. Database
+Provision PostgreSQL (e.g., Neon Free Tier) and set `DATABASE_URL` on the `backend` host.
+
+### 2. Backend (`backend/` -> `https://api.lamewire.store`)
+Configure these environment variables on the backend host:
+- `DATABASE_URL`
+- `FRONTEND_ORIGIN` (deployed `app` URL, e.g. `https://lamewire.store`)
+- `API_URL=https://api.lamewire.store`
+- `STRIPE_SECRET_KEY` (test-mode `sk_test_...`)
+- `STRIPE_WEBHOOK_SECRET` (signing secret `whsec_...` for `https://api.lamewire.store/webhooks/stripe`)
+- `SESSION_SECRET` (random secret for HMAC-signed bearer session tokens)
+- `ADMIN_USER_IDS` (comma-separated admin user IDs allowed on `GET /monitor/stats`)
+- `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `CONTACT_RECIPIENT_EMAIL` (or `SMTP_HOST` for local Mailpit)
+
+### 3. Stripe Webhook Endpoint
+Register `https://api.lamewire.store/webhooks/stripe` in Stripe (test mode) listening for `checkout.session.completed`, then save its signing secret as `STRIPE_WEBHOOK_SECRET`.
+
+### 4. Frontend (`app/`)
+Configure these environment variables on the frontend host:
+- `NEXT_PUBLIC_API_URL=https://api.lamewire.store`
+- `API_URL=https://api.lamewire.store`
+
+Build with `npm run build` and start with `npm start`.
