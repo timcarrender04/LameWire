@@ -243,8 +243,14 @@ describe("payments", { concurrency: 1 }, () => {
     it("retries a Stripe call that failed after the order was saved", async () => {
       let calls = 0;
       const stripe = stripeWith({
-        create: async () => {
+        create: async (params, options) => {
           calls += 1;
+          // Stripe compares the entire metadata object when reusing a key.
+          assert.equal(options?.idempotencyKey, REQUEST_KEY);
+          assert.deepEqual(params?.metadata, {
+            order_id: params?.client_reference_id,
+            file_id: "spur-gear",
+          });
           if (calls === 1) {
             throw new Error("timeout");
           }
@@ -258,7 +264,7 @@ describe("payments", { concurrency: 1 }, () => {
         stripe,
       };
 
-      await assert.rejects(() => createCheckout(input));
+      await assert.rejects(() => createCheckout(input), /timeout/);
       const result = await createCheckout(input);
 
       assert.equal(calls, 2);
