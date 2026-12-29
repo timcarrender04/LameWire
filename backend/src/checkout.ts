@@ -1,10 +1,13 @@
 import type Stripe from "stripe";
 import {
+  catalog,
   CURRENCY,
   INTEGRATION_IDENTIFIER,
   UNIT_AMOUNT,
   getCatalogFile,
 } from "../../app/src/shared/catalog";
+import { queuePrice } from "../../app/src/shared/pricing";
+import { bundleCoupon } from "./bundle";
 import {
   attachCheckoutSession,
   findOrderByRequestKey,
@@ -25,14 +28,14 @@ export class CheckoutError extends Error {
 
 async function orderForRequest(input: {
   requestKey: string;
-  fileId: string;
+  fileIds: string[];
   amount: number;
   origin: string;
-  productName: string;
+  productNames: string[];
 }): Promise<Order> {
   const existing = await findOrderByRequestKey(input.requestKey);
   if (existing) {
-    if (existing.fileId !== input.fileId) {
+    if (existing.fileIds.join(",") !== input.fileIds.join(",")) {
       throw new CheckoutError("Request key already used");
     }
     return existing;
@@ -41,20 +44,20 @@ async function orderForRequest(input: {
   try {
     return await insertPendingOrder({
       requestKey: input.requestKey,
-      fileId: input.fileId,
+      fileIds: input.fileIds,
       amount: input.amount,
       currency: CURRENCY,
       idempotencyKey: input.requestKey,
       successUrl: `${input.origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${input.origin}/queue?cancelled=true`,
-      productName: input.productName,
+      productNames: input.productNames,
     });
   } catch (error) {
     if (!isUniqueViolation(error)) {
       throw error;
     }
     const raced = await findOrderByRequestKey(input.requestKey);
-    if (!raced || raced.fileId !== input.fileId) {
+    if (!raced || raced.fileIds.join(",") !== input.fileIds.join(",")) {
       throw new CheckoutError("Request key already used");
     }
     return raced;
@@ -62,15 +65,22 @@ async function orderForRequest(input: {
 }
 
 export async function createCheckout(input: {
-  fileId: string;
+  fileId?: string;
+  fileIds?: string[];
   requestKey: string;
   origin: string;
   stripe: Stripe;
 }): Promise<{ url: string; orderId: string }> {
-  const file = getCatalogFile(input.fileId);
-  if (!file) {
-    throw new CheckoutError("Unknown file");
+  const ids = input.fileIds ?? (input.fileId ? [input.fileId] : []);
+  if (!ids.length || ids.length > catalog.length || new Set(ids).size !== ids.length ||
+      ids.join(",").length > 500) {
+    throw new CheckoutError("Invalid queue");
   }
+  const files = ids.map((id) => {
+    const file = getCatalogFile(id);
+    if (!file || id.includes(",")) throw new CheckoutError("Unknown file");
+    return file;
+  });
   if (!REQUEST_KEY.test(input.requestKey)) {
     throw new CheckoutError("Invalid request");
   }
@@ -80,38 +90,46 @@ export async function createCheckout(input: {
 
   const order = await orderForRequest({
     requestKey: input.requestKey,
-    fileId: file.id,
-    amount: UNIT_AMOUNT,
+    fileIds: ids,
+    amount: queuePrice(files.length).total,
     origin: input.origin,
-    productName: file.name,
+    productNames: files.map((file) => file.name),
   });
 
   if (order.sessionUrl) {
     return { url: order.sessionUrl, orderId: order.id };
   }
 
+  // Preserve the order's original price when retrying after a timeout.
+  const savings = order.fileIds.length * UNIT_AMOUNT - order.amount;
+  const discounts = savings > 0
+    ? [{ coupon: await bundleCoupon(input.stripe, savings) }]
+    : undefined;
+
   const session = await input.stripe.checkout.sessions.create(
     {
       mode: "payment",
+      discounts,
       ui_mode: "hosted_page",
       client_reference_id: order.id,
       metadata: {
         order_id: order.id,
-        file_id: order.fileId,
+        // Single-file retries must match sessions created before queue checkout.
+        ...(order.fileIds.length === 1
+          ? { file_id: order.fileIds[0] }
+          : { file_ids: order.fileIds.join(",") }),
       },
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: order.currency,
-            unit_amount: order.amount,
-            product_data: {
-              name: order.params.product_name,
-              metadata: { file_id: order.fileId },
-            },
+      line_items: order.fileIds.map((id, index) => ({
+        quantity: 1,
+        price_data: {
+          currency: order.currency,
+          unit_amount: UNIT_AMOUNT,
+          product_data: {
+            name: order.params.product_names[index],
+            metadata: { file_id: id },
           },
         },
-      ],
+      })),
       success_url: order.params.success_url,
       cancel_url: order.params.cancel_url,
       integration_identifier: INTEGRATION_IDENTIFIER,
@@ -122,6 +140,9 @@ export async function createCheckout(input: {
     { idempotencyKey: order.idempotencyKey },
   );
 
+  if (session.amount_total !== order.amount || session.currency !== order.currency) {
+    throw new Error("Stripe checkout total differs from the order");
+  }
   if (!session.url) {
     throw new CheckoutError("Checkout session has no URL");
   }

@@ -1,5 +1,5 @@
 import type Stripe from "stripe";
-import { CURRENCY, UNIT_AMOUNT, getCatalogFile } from "../../app/src/shared/catalog";
+import { getCatalogFile } from "../../app/src/shared/catalog";
 import {
   buildDownloadUrl,
   defaultEmailSender,
@@ -9,11 +9,11 @@ import {
   claimDownloadEmailSend,
   clearDownloadEmailClaim,
   consumeStripeEvent,
+  findOrder,
   hasProcessedEvent,
   updateOrder,
   type Order,
 } from "./orders";
-
 const FULFILLMENT_EVENTS = new Set([
   "checkout.session.completed",
   "checkout.session.async_payment_succeeded",
@@ -37,7 +37,8 @@ function sessionMatchesOrder(session: Stripe.Checkout.Session, order: Order): bo
   if (session.client_reference_id && session.client_reference_id !== order.id) {
     return false;
   }
-  if (session.metadata?.file_id !== order.fileId) {
+  const ids = session.metadata?.file_ids ?? session.metadata?.file_id;
+  if (ids !== order.fileIds.join(",")) {
     return false;
   }
   if (session.amount_total !== order.amount || session.currency !== order.currency) {
@@ -93,23 +94,22 @@ async function applyEvent(
 
   if (result === "recorded") {
     const orderId = sessionOrderId(session);
-    const file = paidCatalogFile(session);
+    const files = await paidCatalogFiles(session);
     const recipient = session.customer_details?.email;
 
-    if (orderId && file && recipient) {
+    if (orderId && files.length && recipient) {
       const claimed = await claimDownloadEmailSend(orderId);
       if (claimed) {
         try {
           await sendEmail({
             to: recipient,
             sessionId: session.id,
-            items: [
-              {
-                id: file.id,
-                name: file.name,
-                downloadUrl: buildDownloadUrl(session.id),
-              },
-            ],
+            items: files.map((file) => ({
+              id: file.id,
+              name: file.name,
+              downloadUrl: buildDownloadUrl(session.id) +
+                (files.length > 1 ? `?fileId=${encodeURIComponent(file.id)}` : ""),
+            })),
           });
         } catch (error) {
           await clearDownloadEmailClaim(orderId);
@@ -166,11 +166,11 @@ export async function processWebhook(input: {
   return applyEvent(session, event.id, input.sendEmail);
 }
 
-export function paidCatalogFile(session: Stripe.Checkout.Session) {
-  const file = getCatalogFile(session.metadata?.file_id ?? "");
-  const amountOk = session.amount_total === UNIT_AMOUNT && session.currency === CURRENCY;
-  if (session.payment_status !== "paid" || !amountOk || !file) {
-    return null;
-  }
-  return file;
+export async function paidCatalogFiles(session: Stripe.Checkout.Session) {
+  const id = sessionOrderId(session);
+  if (!id || session.payment_status !== "paid") return [];
+  const order = await findOrder(id);
+  if (!order || order.status !== "paid" || order.stripeSessionId !== session.id ||
+      !sessionMatchesOrder(session, order)) return [];
+  return order.fileIds.map(getCatalogFile).filter((file) => file !== undefined);
 }

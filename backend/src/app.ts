@@ -1,3 +1,4 @@
+import { verifySessionToken } from "./auth";
 import { getLiveStoreStats, isAdminUser } from "./monitor";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -7,9 +8,8 @@ import {
   listUserFavoriteIds,
   removeUserFavorite,
 } from "./favorites";
-import { paidCatalogFile, processWebhook, syncOrderFromSession } from "./fulfillment";
+import { paidCatalogFiles, processWebhook, syncOrderFromSession } from "./fulfillment";
 import { getStripe } from "./stripe";
-import { stlFor } from "./stl";
 import { isDemoMode } from "./env";
 import { readCatalogStl } from "./stl";
 
@@ -48,19 +48,19 @@ app.use("*", async (c, next) => {
 app.options("/checkout", checkoutCors);
 
 app.post("/checkout", checkoutCors, async (c) => {
-  let body: { fileId?: unknown; requestKey?: unknown };
-  try {
-    body = await c.req.json();
-  } catch {
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body.requestKey !== "string" ||
+      (body.fileId !== undefined && body.fileIds !== undefined)) {
     return c.json({ error: "Invalid request" }, 400);
   }
-  if (typeof body.fileId !== "string" || typeof body.requestKey !== "string") {
-    return c.json({ error: "Invalid request" }, 400);
+  const fileIds = body.fileIds ?? [body.fileId];
+  if (!Array.isArray(fileIds) || !fileIds.every((id) => typeof id === "string")) {
+    return c.json({ error: "Invalid queue" }, 400);
   }
 
   try {
     const result = await createCheckout({
-      fileId: body.fileId,
+      fileIds,
       requestKey: body.requestKey,
       origin: frontendOrigin(),
       stripe: getStripe(),
@@ -84,10 +84,11 @@ app.get("/checkout/sessions/:sessionId", async (c) => {
   try {
     const session = await getStripe().checkout.sessions.retrieve(sessionId);
     await syncOrderFromSession(session);
-    const file = paidCatalogFile(session);
+    const files = (await paidCatalogFiles(session)).map(({ id, name }) => ({ id, name }));
     return c.json({
       paymentStatus: session.payment_status ?? "unpaid",
-      file: file ? { id: file.id, name: file.name } : null,
+      files,
+      file: files.length === 1 ? files[0] : null,
     });
   } catch {
     return c.json({ error: "Payment not found" }, 404);
@@ -103,7 +104,9 @@ app.get("/download/:sessionId", async (c) => {
   try {
     const session = await getStripe().checkout.sessions.retrieve(sessionId);
     await syncOrderFromSession(session);
-    const file = paidCatalogFile(session);
+    const files = await paidCatalogFiles(session);
+    const wanted = c.req.query("fileId");
+    const file = !wanted && files.length === 1 ? files[0] : files.find((f) => f.id === wanted);
     if (!file) {
       return c.text("Payment not confirmed", 403);
     }
