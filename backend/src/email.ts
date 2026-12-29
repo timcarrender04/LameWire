@@ -25,7 +25,7 @@ export const defaultEmailSender: EmailSender = async (payload) => {
       "no-reply@lamewire.store";
     const senderName = process.env.BREVO_SENDER_NAME?.trim() || "LameWire";
 
-    const response = await fetch("https://brevo.com", {
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
         accept: "application/json",
