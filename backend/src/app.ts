@@ -150,6 +150,9 @@ app.post("/webhooks/stripe", async (c) => {
 
 app.use("/auth/*", favoritesCors);
 app.post("/auth/session", async (c) => {
+  if (process.env.NODE_ENV === "production") {
+    return c.json({ error: "Dev session minting is disabled in production" }, 403);
+  }
   const secret = process.env.SESSION_SECRET?.trim();
   if (!secret) {
     return c.json({ error: "Session secret is not configured" }, 500);
