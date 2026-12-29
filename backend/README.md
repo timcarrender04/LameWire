@@ -126,6 +126,8 @@ The API reads the repo-root `.env.local` (copy from `.env.example`), then legacy
 | `FRONTEND_ORIGIN` | CORS on `POST /checkout`, and the Stripe success and cancel URLs. |
 | `STRIPE_SECRET_KEY` | Server-only Stripe API key. Required at startup outside demo mode. Use a test key for local development. |
 | `STRIPE_WEBHOOK_SECRET` | Signature check on `POST /webhooks/stripe`. |
+| `BREVO_API_KEY` | Brevo API key for transactional email. Required to send outside demo mode. |
+| `EMAIL_FROM` | Sender verified in Brevo, as `address` or `Name <address>`. Required to send outside demo mode. |
 
 `NEXT_PUBLIC_API_URL` is for the Next.js app, not this server. Point it at this API so the Buy button and success page can reach it.
 `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is the browser-safe Stripe key; hosted
@@ -144,6 +146,19 @@ npm run contract:emit
 ```
 
 From the repo root, `npm test` and `npm run dev` forward into this package. Tests need the Docker Postgres container running.
+
+## Email (Brevo)
+
+1. In Brevo, verify a sender address or authenticate your domain.
+2. Create an API key (not an SMTP key).
+3. In the repo-root `.env.local`, set `BREVO_API_KEY`, `EMAIL_FROM` (the verified sender) and `DEMO_MODE=false`. Outside demo mode the API also needs `STRIPE_SECRET_KEY` to start.
+4. From the repo root, send a test message:
+
+```bash
+npm run email:test --prefix backend -- you@example.com
+```
+
+With `DEMO_MODE=true` the message is logged and nothing is sent. The older `SMTP_*` variables are no longer read.
 
 ## Local webhooks
 

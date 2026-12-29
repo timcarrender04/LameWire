@@ -1,6 +1,5 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import nodemailer from "nodemailer";
 import { formatDownloadEmail, type DownloadEmailPayload } from "./download-email-template";
 import { renderBrandedEmail, type BrandedEmailInput } from "./email-template";
 import { defaultEmailSender } from "./email";
@@ -83,39 +82,71 @@ it("escapes generic message content and rejects malformed contact addresses or h
   }
 });
 
-it("passes branded HTML and plain text through the existing sender as a multipart email without network delivery", async (t) => {
-  const previous = {
-    SMTP_HOST: process.env.SMTP_HOST,
-    EMAIL_FROM: process.env.EMAIL_FROM,
-    EMAIL_CONTACT_ADDRESS: process.env.EMAIL_CONTACT_ADDRESS,
-    EMAIL_UNSUBSCRIBE_URL: process.env.EMAIL_UNSUBSCRIBE_URL,
-  };
-  const transport = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "unix" });
-  const originalSend = transport.sendMail.bind(transport);
-  let mime = "";
-  t.mock.method(transport, "sendMail", async (message) => {
-    const expected = formatDownloadEmail(payload, branding);
-    assert.equal(message.to, payload.to);
-    assert.equal(message.html, expected.html);
-    assert.equal(message.text, expected.text);
-    const result = await originalSend(message);
-    mime = result.message.toString();
-    return result;
-  });
-  t.mock.method(nodemailer, "createTransport", () => transport);
+const EMAIL_SETTINGS = ["DEMO_MODE", "BREVO_API_KEY", "EMAIL_FROM", "EMAIL_CONTACT_ADDRESS", "EMAIL_UNSUBSCRIBE_URL"];
+
+async function withEmailSettings(values: Record<string, string>, run: () => Promise<void>) {
+  const previous = EMAIL_SETTINGS.map((name) => [name, process.env[name]] as const);
+  for (const name of EMAIL_SETTINGS) delete process.env[name];
+  Object.assign(process.env, values);
   try {
-    process.env.SMTP_HOST = "mailpit.example";
-    process.env.EMAIL_FROM = "LameWire <receipts@lamewire.example>";
-    process.env.EMAIL_CONTACT_ADDRESS = branding.contactEmail;
-    process.env.EMAIL_UNSUBSCRIBE_URL = branding.unsubscribeUrl;
-    await defaultEmailSender(payload);
-    assert.match(mime, /Content-Type: multipart\/alternative/);
-    assert.match(mime, /Content-Type: text\/plain; charset=utf-8/);
-    assert.match(mime, /Content-Type: text\/html; charset=utf-8/);
+    await run();
   } finally {
-    for (const [name, value] of Object.entries(previous)) {
+    for (const [name, value] of previous) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
   }
+}
+
+const liveSettings = {
+  DEMO_MODE: "false",
+  BREVO_API_KEY: "test-key-not-real",
+  EMAIL_FROM: "LameWire <receipts@lamewire.example>",
+  EMAIL_CONTACT_ADDRESS: branding.contactEmail,
+  EMAIL_UNSUBSCRIBE_URL: branding.unsubscribeUrl,
+};
+
+it("sends the branded HTML and text through the Brevo API", async (t) => {
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 201 }));
+  await withEmailSettings(liveSettings, () => defaultEmailSender(payload));
+
+  assert.equal(fetchMock.mock.callCount(), 1);
+  const [url, init] = fetchMock.mock.calls[0].arguments as [string, RequestInit];
+  assert.equal(url, "https://api.brevo.com/v3/smtp/email");
+  assert.equal((init.headers as Record<string, string>)["api-key"], "test-key-not-real");
+  const sent = JSON.parse(init.body as string);
+  const expected = formatDownloadEmail(payload, branding);
+  assert.deepEqual(sent.sender, { name: "LameWire", email: "receipts@lamewire.example" });
+  assert.deepEqual(sent.to, [{ email: payload.to }]);
+  assert.equal(sent.htmlContent, expected.html);
+  assert.equal(sent.textContent, expected.text);
+});
+
+it("logs instead of sending in demo mode, even with a key set", async (t) => {
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response("{}"));
+  const log = t.mock.method(console, "info", () => {});
+  await withEmailSettings({ ...liveSettings, DEMO_MODE: "true" }, () => defaultEmailSender(payload));
+  assert.equal(fetchMock.mock.callCount(), 0);
+  assert.equal(log.mock.callCount(), 1);
+});
+
+it("names the missing setting instead of sending", async (t) => {
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response("{}"));
+  for (const name of ["BREVO_API_KEY", "EMAIL_FROM"] as const) {
+    await withEmailSettings({ ...liveSettings, [name]: "" }, () =>
+      assert.rejects(defaultEmailSender(payload), new RegExp(`${name} is required`)),
+    );
+  }
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+it("reports a Brevo rejection without exposing the key", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ message: "Key not found" }), { status: 401 }));
+  await withEmailSettings(liveSettings, () =>
+    assert.rejects(defaultEmailSender(payload), (error: Error) => {
+      assert.match(error.message, /HTTP 401.*Key not found/);
+      assert.doesNotMatch(error.message, /test-key-not-real/);
+      return true;
+    }),
+  );
 });
