@@ -6,7 +6,7 @@ export type OrderStatus = "pending" | "paid" | "failed";
 export type Order = {
   id: string;
   requestKey: string;
-  fileId: string;
+  fileIds: string[];
   amount: number;
   currency: "usd";
   status: OrderStatus;
@@ -17,19 +17,19 @@ export type Order = {
   params: {
     success_url: string;
     cancel_url: string;
-    product_name: string;
+    product_names: string[];
   };
 };
 
 export type NewOrder = {
   requestKey: string;
-  fileId: string;
+  fileIds: string[];
   amount: number;
   currency: "usd";
   idempotencyKey: string;
   successUrl: string;
   cancelUrl: string;
-  productName: string;
+  productNames: string[];
 };
 
 export type OrderProgress = {
@@ -39,6 +39,16 @@ export type OrderProgress = {
 
 type OrderRow = Models.public_Order;
 
+// Preserve legacy scalar orders. Queue snapshots use JSON in the existing
+// text columns so a retry can reproduce Stripe's original line items.
+function encodeList(values: string[]): string {
+  return values.length === 1 && !values[0].startsWith("[") ? values[0] : JSON.stringify(values);
+}
+
+function decodeList(value: string): string[] {
+  return value.startsWith("[") ? JSON.parse(value) : [value];
+}
+
 function toOrder(row: OrderRow): Order {
   if (row.currency !== "usd") {
     throw new Error("Order currency is not usd");
@@ -46,7 +56,7 @@ function toOrder(row: OrderRow): Order {
   return {
     id: row.id,
     requestKey: row.requestKey,
-    fileId: row.fileId,
+    fileIds: decodeList(row.fileId),
     amount: row.amount,
     currency: row.currency,
     status: row.status,
@@ -57,7 +67,7 @@ function toOrder(row: OrderRow): Order {
     params: {
       success_url: row.successUrl,
       cancel_url: row.cancelUrl,
-      product_name: row.productName,
+      product_names: decodeList(row.productName),
     },
   };
 }
@@ -88,14 +98,14 @@ export async function findOrder(id: string): Promise<Order | undefined> {
 export async function insertPendingOrder(input: NewOrder): Promise<Order> {
   const row = await db.orm.public.Order.create({
     requestKey: input.requestKey,
-    fileId: input.fileId,
+    fileId: encodeList(input.fileIds),
     amount: input.amount,
     currency: input.currency,
     status: "pending",
     idempotencyKey: input.idempotencyKey,
     successUrl: input.successUrl,
     cancelUrl: input.cancelUrl,
-    productName: input.productName,
+    productName: encodeList(input.productNames),
   });
   return toOrder(row);
 }
@@ -115,7 +125,7 @@ export async function attachCheckoutSession(
     if (row.stripeSessionId === session.id && row.sessionUrl) {
       return "ok";
     }
-    await tx.orm.public.Order.where({ id: orderId }).update({
+    await tx.orm.public.Order.where({ id: orderId }).updateAndCount({
       stripeSessionId: row.stripeSessionId ?? session.id,
       sessionUrl: row.sessionUrl ?? session.url,
     });
@@ -141,7 +151,7 @@ export async function updateOrder(
     if (!next) {
       return;
     }
-    await tx.orm.public.Order.where({ id: orderId }).update({
+    await tx.orm.public.Order.where({ id: orderId }).updateAndCount({
       status: next.status,
       stripeSessionId: next.stripeSessionId,
     });
@@ -166,7 +176,7 @@ export async function consumeStripeEvent(input: {
       }
       const next = input.decide(toOrder(row));
       if (next) {
-        await tx.orm.public.Order.where({ id: input.orderId }).update({
+        await tx.orm.public.Order.where({ id: input.orderId }).updateAndCount({
           status: next.status,
           stripeSessionId: next.stripeSessionId,
         });
@@ -182,6 +192,25 @@ export async function consumeStripeEvent(input: {
       throw error;
     }
     return "recorded";
+  });
+}
+
+export async function claimDownloadEmailSend(orderId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const row = await tx.orm.public.Order.where({ id: orderId }).forUpdate().first();
+    if (!row || row.status !== "paid" || row.downloadEmailSentAt !== null) {
+      return false;
+    }
+    await tx.orm.public.Order.where({ id: orderId }).updateAndCount({
+      downloadEmailSentAt: new Date(),
+    });
+    return true;
+  });
+}
+
+export async function clearDownloadEmailClaim(orderId: string): Promise<void> {
+  await db.orm.public.Order.where({ id: orderId }).updateAndCount({
+    downloadEmailSentAt: null,
   });
 }
 

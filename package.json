@@ -6,7 +6,7 @@
     "prebuild": "npm run contract:emit --prefix backend",
     "build": "npm run build --prefix app",
     "start": "npm run start --prefix app",
-    "test": "npm test --prefix backend",
+    "test": "node --test data/catalog.test.mjs && npm test --prefix backend",
     "contract:emit": "npm run contract:emit --prefix backend",
     "postinstall": "npm run skills:sync --prefix backend"
   },

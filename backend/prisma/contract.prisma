@@ -8,19 +8,20 @@ enum OrderStatus {
 }
 
 model Order {
-  id              String      @id @onCreate(uuid())
-  requestKey      String      @unique
-  fileId          String
-  amount          Int
-  currency        String
-  status          OrderStatus @default(pending)
-  stripeSessionId String?     @unique
-  sessionUrl      String?
-  idempotencyKey  String      @unique
-  createdAt       DateTime    @default(now())
-  successUrl      String
-  cancelUrl       String
-  productName     String
+  id                  String      @id @onCreate(uuid())
+  requestKey          String      @unique
+  fileId              String
+  amount              Int
+  currency            String
+  status              OrderStatus @default(pending)
+  stripeSessionId     String?     @unique
+  sessionUrl          String?
+  idempotencyKey      String      @unique
+  createdAt           DateTime    @default(now())
+  successUrl          String
+  cancelUrl           String
+  productName         String
+  downloadEmailSentAt DateTime?
 }
 
 model StripeEvent {

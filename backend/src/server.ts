@@ -1,5 +1,9 @@
 import { serve } from "@hono/node-server";
-import { app } from "./app";
+import { validateStripeEnvironment } from "./env";
+
+// Validate before importing routes, opening the database, or listening.
+validateStripeEnvironment();
+const { app } = await import("./app");
 
 const port = Number(process.env.PORT ?? 3001);
 

@@ -18,5 +18,6 @@ dist/
 # tooling noise
 .vercel
 coverage/
+backend/.email-preview/
 *.log
 .DS_Store

@@ -69,6 +69,16 @@
                   "kind": "scalar"
                 }
               },
+              "downloadEmailSentAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "fileId": {
                 "nullable": false,
                 "type": {
@@ -153,6 +163,9 @@
                 },
                 "currency": {
                   "column": "currency"
+                },
+                "downloadEmailSentAt": {
+                  "column": "downloadEmailSentAt"
                 },
                 "fileId": {
                   "column": "fileId"
@@ -264,6 +277,14 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "downloadEmailSentAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
                 },
                 "fileId": {
                   "codecId": "pg/text@1",
@@ -391,7 +412,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "e15fbbb56e65e3e7f867b0cb06f954aafebeae5ec5252ef3af6fba99c8e7157b"
+    "storageHash": "b518dc4c6822b7c72a3fcb6c05735ee3307374d6e99d4793a89c5985608918a3"
   },
   "execution": {
     "executionHash": "860850b58c9d483062499173bee5de7365b0083b09d59712bb6f13ee8c8a6328",

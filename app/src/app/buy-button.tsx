@@ -1,42 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Button } from "@heroui/react";
 
-export function BuyButton({ fileId }: { fileId: string }) {
+export function BuyButton({ fileIds, label }: { fileIds: string[]; label: string }) {
   const [requestKey] = useState(() => crypto.randomUUID());
   const [pending, setPending] = useState(false);
-  const router = useRouter();
+  const [failed, setFailed] = useState(false);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-    if (!apiUrl) {
-      router.push("/?error=checkout");
-      return;
-    }
+    if (pending) return;
+    setFailed(false);
 
     setPending(true);
     try {
-      const response = await fetch(`${apiUrl}/checkout`, {
+      const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileId, requestKey }),
+        body: JSON.stringify({ fileIds, requestKey }),
       });
-      if (!response.ok) {
-        router.push("/?error=checkout");
-        return;
-      }
+      if (!response.ok) throw new Error("Checkout failed");
       const body = (await response.json()) as { url?: string };
-      if (!body.url) {
-        router.push("/?error=checkout");
-        return;
-      }
+      if (!body.url) throw new Error("Missing checkout URL");
       window.location.href = body.url;
     } catch {
-      router.push("/?error=checkout");
-    } finally {
+      setFailed(true);
       setPending(false);
     }
   }
@@ -44,8 +33,9 @@ export function BuyButton({ fileId }: { fileId: string }) {
   return (
     <form onSubmit={onSubmit}>
       <Button type="submit" variant="primary" isDisabled={pending}>
-        Buy for $0.99
+        {pending ? "Opening Stripe…" : label}
       </Button>
+      {failed && <p role="alert">Couldn’t start checkout. Please try again.</p>}
     </form>
   );
 }
