@@ -17,38 +17,57 @@ export type LiveStoreStats = {
 };
 
 export function isAdminUser(userId: string | null): boolean {
-  if (!userId) return false;
-  const configured = process.env.ADMIN_USER_IDS ?? "user_admin_1";
+  const normalized = userId?.trim();
+  if (!normalized) return false;
+  const configured = process.env.ADMIN_USER_IDS ?? "";
   const admins = new Set(
     configured
       .split(",")
       .map((id) => id.trim())
       .filter(Boolean),
   );
-  return admins.has(userId);
+  return admins.has(normalized);
 }
 
-export async function getLiveStoreStats(): Promise<LiveStoreStats> {
+function getOrderFileIds(rawFileId: string): Array<string> {
+  return rawFileId
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
+export async function getLiveStoreStats(now: Date = new Date()): Promise<LiveStoreStats> {
   const paidOrders = await db.orm.public.Order.where({ status: "paid" }).all();
 
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
+  const startOfTodayUtcMs = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
 
   let filesSoldToday = 0;
   let revenueTodayCents = 0;
   const countsByFile = new Map<string, { salesCount: number; revenueCents: number }>();
 
   for (const order of paidOrders) {
-    const created = new Date(order.createdAt);
-    if (created >= startOfToday) {
-      filesSoldToday += 1;
-      revenueTodayCents += order.amount;
+    const fileIds = getOrderFileIds(order.fileId);
+    if (fileIds.length === 0) continue;
+
+    const orderAmount = Number.isFinite(order.amount) ? order.amount : 0;
+    const createdMs = new Date(String(order.createdAt)).getTime();
+    if (Number.isFinite(createdMs) && createdMs >= startOfTodayUtcMs) {
+      filesSoldToday += fileIds.length;
+      revenueTodayCents += orderAmount;
     }
 
-    const current = countsByFile.get(order.fileId) ?? { salesCount: 0, revenueCents: 0 };
-    current.salesCount += 1;
-    current.revenueCents += order.amount;
-    countsByFile.set(order.fileId, current);
+    const perFileRevenue =
+      fileIds.length === 1 ? orderAmount : Math.round(orderAmount / fileIds.length);
+    for (const fileId of fileIds) {
+      const current = countsByFile.get(fileId) ?? { salesCount: 0, revenueCents: 0 };
+      current.salesCount += 1;
+      current.revenueCents += perFileRevenue;
+      countsByFile.set(fileId, current);
+    }
   }
 
   const topDownloads: Array<TopDownloadItem> = Array.from(countsByFile.entries())
@@ -69,6 +88,6 @@ export async function getLiveStoreStats(): Promise<LiveStoreStats> {
     filesSoldToday,
     revenueTodayCents,
     topDownloads,
-    updatedAt: new Date().toISOString(),
+    updatedAt: now.toISOString(),
   };
 }
