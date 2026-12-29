@@ -25,6 +25,17 @@ const FavoritesContext = createContext<FavoritesContextValue | undefined>(undefi
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001").replace(/\/+$/, "");
 const STORAGE_KEY = "lamewire.user";
 
+async function getBearerHeaders(apiUrl: string, userId: string): Promise<Record<string, string>> {
+    const res = await fetch(`${apiUrl}/auth/session`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId }),
+    });
+    if (!res.ok) return {};
+    const data = (await res.json()) as { token?: string };
+    return data.token ? { Authorization: `Bearer ${data.token}` } : {};
+}
+
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<AppUser | null>({
         id: "user_demo_1",
@@ -54,9 +65,9 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
 
         let cancelled = false;
         setLoading(true);
-        fetch(`${API_URL}/favorites`, {
-            headers: { "x-user-id": user.id },
-        })
+        getBearerHeaders(API_URL, user.id).then((headers) =>
+            fetch(`${API_URL}/favorites`, { headers })
+        )
             .then((res) => (res.ok ? res.json() : { fileIds: [] }))
             .then((data: { fileIds?: Array<string> }) => {
                 if (!cancelled) {
@@ -120,9 +131,10 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
             });
 
             try {
+                const headers = await getBearerHeaders(API_URL, user.id);
                 const res = await fetch(`${API_URL}/favorites/${encodeURIComponent(fileId)}`, {
                     method: currentlyFavorited ? "DELETE" : "POST",
-                    headers: { "x-user-id": user.id },
+                    headers,
                 });
                 if (res.ok) {
                     const data: { fileIds?: Array<string> } = await res.json();

@@ -1,4 +1,4 @@
-import { verifySessionToken } from "./auth";
+import { signSessionToken, verifySessionToken } from "./auth";
 import { getLiveStoreStats, isAdminUser } from "./monitor";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -39,7 +39,8 @@ function signedInUserId(c: { req: { header: (name: string) => string | undefined
 export const app = new Hono();
 
 app.use("*", async (c, next) => {
-  if (isDemoMode() && c.req.method !== "OPTIONS") {
+  const isNonPaymentRoute = c.req.path === "/auth/session" || c.req.path === "/favorites" || c.req.path.startsWith("/favorites/");
+  if (isDemoMode() && c.req.method !== "OPTIONS" && !isNonPaymentRoute) {
     return c.json({ error: "Payments and paid downloads are disabled in demo mode" }, 503);
   }
   await next();
@@ -144,6 +145,24 @@ app.post("/webhooks/stripe", async (c) => {
   } catch {
     return c.body(null, 500);
   }
+});
+
+
+app.use("/auth/*", favoritesCors);
+app.post("/auth/session", async (c) => {
+  if (process.env.NODE_ENV === "production") {
+    return c.json({ error: "Dev session minting is disabled in production" }, 403);
+  }
+  const secret = process.env.SESSION_SECRET?.trim();
+  if (!secret) {
+    return c.json({ error: "Session secret is not configured" }, 500);
+  }
+  const body = (await c.req.json().catch(() => null)) as { userId?: string } | null;
+  const userId = body?.userId?.trim();
+  if (!userId || !/^[A-Za-z0-9_-]{1,64}$/.test(userId)) {
+    return c.json({ error: "Invalid userId" }, 400);
+  }
+  return c.json({ token: signSessionToken(userId, secret) }, 200);
 });
 
 app.use("/favorites", favoritesCors);
