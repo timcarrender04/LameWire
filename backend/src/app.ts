@@ -12,6 +12,7 @@ import { paidCatalogFiles, processWebhook, syncOrderFromSession } from "./fulfil
 import { getStripe } from "./stripe";
 import { isDemoMode } from "./env";
 import { readCatalogStl } from "./stl";
+import { uploadRoutes } from "./uploads";
 
 const SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
@@ -44,6 +45,8 @@ app.use("*", async (c, next) => {
   }
   await next();
 });
+
+app.route("/uploads", uploadRoutes());
 
 app.options("/checkout", checkoutCors);
 
