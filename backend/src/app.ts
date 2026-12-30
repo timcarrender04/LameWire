@@ -70,12 +70,13 @@ app.post("/checkout", checkoutCors, async (c) => {
     if (error instanceof CheckoutError) {
       return c.json({ error: error.message }, 400);
     }
-    console.error("Checkout failed:", error instanceof Error ? error.message : "unknown error");
+    console.error("Checkout failed while creating the payment session");
     return c.json({ error: "Checkout failed" }, 500);
   }
 });
 
 app.get("/checkout/sessions/:sessionId", async (c) => {
+  c.header("Cache-Control", "private, no-store");
   const sessionId = c.req.param("sessionId");
   if (!SESSION_ID.test(sessionId)) {
     return c.json({ error: "Payment not found" }, 404);
@@ -96,6 +97,7 @@ app.get("/checkout/sessions/:sessionId", async (c) => {
 });
 
 app.get("/download/:sessionId", async (c) => {
+  c.header("Cache-Control", "private, no-store");
   const sessionId = c.req.param("sessionId");
   if (!SESSION_ID.test(sessionId)) {
     return c.text("Payment not found", 404);
@@ -114,7 +116,6 @@ app.get("/download/:sessionId", async (c) => {
     return c.body(new Uint8Array(body), 200, {
       "Content-Type": "model/stl",
       "Content-Disposition": `attachment; filename="${file.id}.stl"`,
-      "Cache-Control": "private, no-store",
     });
   } catch {
     return c.text("Payment not found", 404);
@@ -123,7 +124,7 @@ app.get("/download/:sessionId", async (c) => {
 
 app.post("/webhooks/stripe", async (c) => {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!webhookSecret) {
+  if (!webhookSecret?.trim()) {
     return c.json({ error: "Webhook secret is not configured" }, 500);
   }
 
