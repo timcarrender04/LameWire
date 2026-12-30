@@ -37,7 +37,6 @@ export const defaultEmailSender: EmailSender = async (payload) => {
         return;
     }
 
-    console.info(
-        `[email] To: ${payload.to} | Subject: ${message.subject}\n${message.text}`,
-    );
+    // The message contains bearer download links. Keep it out of application logs.
+    console.info("[email] SMTP is not configured. Download email skipped.");
 };

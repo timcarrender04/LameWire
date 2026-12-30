@@ -119,3 +119,18 @@ it("passes branded HTML and plain text through the existing sender as a multipar
     }
   }
 });
+
+it("keeps recipient and download details out of logs without SMTP", async (t) => {
+  const previous = process.env.SMTP_HOST;
+  const log = t.mock.method(console, "info", () => {});
+  try {
+    delete process.env.SMTP_HOST;
+    await defaultEmailSender(payload);
+    assert.equal(log.mock.callCount(), 1);
+    const output = log.mock.calls[0].arguments.join(" ");
+    assert.ok(!output.includes(payload.to));
+    assert.doesNotMatch(output, /cs_test_|https?:\/\//);
+  } finally {
+    if (previous !== undefined) process.env.SMTP_HOST = previous;
+  }
+});

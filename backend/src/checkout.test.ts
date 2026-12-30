@@ -11,7 +11,9 @@ import { clearOrdersForTests, findOrder, findOrderByRequestKey, insertPendingOrd
 import { db } from "../prisma/db";
 
 process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
+process.env.DEMO_MODE = "false";
 const WEBHOOK_SECRET = "whsec_test_secret_value";
+process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 const ORIGIN = "http://localhost:3000";
 process.env.FRONTEND_ORIGIN = ORIGIN;
 const REQUEST_KEY = "11111111-1111-4111-8111-111111111111";
@@ -175,12 +177,14 @@ describe("payments", { concurrency: 1 }, () => {
       }
       current = paid;
       const response = await app.request(`/checkout/sessions/${paid.id}`);
+      assert.equal(response.headers.get("Cache-Control"), "private, no-store");
       const status = await response.json() as { files: { id: string }[] };
       assert.deepEqual(status.files.map((file) => file.id), ids);
       for (const id of ids) {
         const file = await download(id);
         assert.equal(file.status, 200);
         assert.equal(file.headers.get("Content-Type"), "model/stl");
+        assert.equal(file.headers.get("Cache-Control"), "private, no-store");
       }
       assert.equal((await download("pen-cup")).status, 403);
     });
@@ -353,6 +357,58 @@ describe("payments", { concurrency: 1 }, () => {
         sendEmail,
       });
     }
+
+    it("accepts only the signed raw body before retrieving a session or updating an order", async (t) => {
+      const orderId = await seedPaidOrder();
+      const stripe = getStripe();
+      const paid = session({ metadata: { order_id: orderId, file_id: "fountain-pen-stand" } });
+      const retrieve = t.mock.method(stripe.checkout.sessions, "retrieve", async () => paid);
+      const body = JSON.stringify({
+        id: "evt_route", object: "event", type: "checkout.session.completed",
+        data: { object: { id: paid.id, object: "checkout.session" } },
+      });
+      const signature = await stripe.webhooks.generateTestHeaderStringAsync({
+        payload: body, secret: WEBHOOK_SECRET,
+      });
+      const post = (payload: string, header?: string) => app.request("/webhooks/stripe", {
+        method: "POST", body: payload, headers: header ? { "stripe-signature": header } : {},
+      });
+      assert.equal((await post(body)).status, 400);
+      assert.equal((await post(body, "invalid")).status, 400);
+      assert.equal((await post(body + " ", signature)).status, 400);
+      assert.equal(retrieve.mock.callCount(), 0);
+      assert.equal((await findOrder(orderId))?.status, "pending");
+      assert.equal((await post(body, signature)).status, 200);
+      assert.equal((await post(body, signature)).status, 200);
+      assert.equal(retrieve.mock.callCount(), 1);
+      assert.equal((await findOrder(orderId))?.status, "paid");
+    });
+
+    it("keeps seeded models private and requires the matching paid session", async (t) => {
+      const orderId = await seedPaidOrder();
+      const fileId = "fountain-pen-stand";
+      const paid = session({ metadata: { order_id: orderId, file_id: fileId } });
+      let current = paid;
+      const retrieve = t.mock.method(getStripe().checkout.sessions, "retrieve", async () => current);
+      assert.equal((await app.request(`/models/${fileId}.stl`)).status, 404);
+      assert.equal((await app.request(`/download/${fileId}`)).status, 404);
+      assert.equal(retrieve.mock.callCount(), 0);
+      for (const overrides of [
+        { id: "cs_test_unrelated" },
+        { metadata: { file_id: fileId } },
+        { currency: "eur" },
+        { payment_status: "unpaid" as const, status: "open" as const },
+      ]) {
+        current = { ...paid, ...overrides };
+        const denied = await app.request(`/download/${current.id}`);
+        assert.equal(denied.status, 403);
+        assert.equal(denied.headers.get("Cache-Control"), "private, no-store");
+        assert.equal((await findOrder(orderId))?.status, "pending");
+      }
+      current = paid;
+      assert.equal((await app.request(`/download/${paid.id}?fileId=pen-cup`)).status, 403);
+      assert.equal((await app.request(`/download/${paid.id}`)).status, 200);
+    });
 
     it("ignores a duplicate event", async () => {
       const orderId = await seedPaidOrder();
@@ -543,7 +599,8 @@ describe("payments", { concurrency: 1 }, () => {
       assert.equal(sent.length, 1);
     });
 
-    it("logs email failures without breaking the 200 webhook response", async () => {
+    it("logs email failures without disclosing session or provider details", async (t) => {
+      const log = t.mock.method(console, "error", () => {});
       const orderId = await seedPaidOrder();
       const stripe = stripeWith({
         retrieve: async () =>
@@ -567,6 +624,10 @@ describe("payments", { concurrency: 1 }, () => {
       );
 
       assert.equal(result.status, 200);
+      assert.equal(log.mock.callCount(), 1);
+      const message = log.mock.calls[0].arguments.join(" ");
+      assert.ok(message.includes(orderId));
+      assert.doesNotMatch(message, /cs_test_|SMTP connection refused|buyer@example/);
     });
   });
 });

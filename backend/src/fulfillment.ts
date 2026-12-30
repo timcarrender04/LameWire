@@ -111,12 +111,9 @@ async function applyEvent(
                 (files.length > 1 ? `?fileId=${encodeURIComponent(file.id)}` : ""),
             })),
           });
-        } catch (error) {
+        } catch {
           await clearDownloadEmailClaim(orderId);
-          console.error(
-            `Failed to send download email for session ${session.id}:`,
-            error instanceof Error ? error.message : "unknown error",
-          );
+          console.error("Download email delivery failed for order", orderId);
         }
       }
     }
