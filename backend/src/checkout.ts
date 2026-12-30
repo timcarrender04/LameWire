@@ -27,6 +27,7 @@ export class CheckoutError extends Error {
 }
 
 async function orderForRequest(input: {
+  userId: string | null;
   requestKey: string;
   fileIds: string[];
   amount: number;
@@ -35,7 +36,7 @@ async function orderForRequest(input: {
 }): Promise<Order> {
   const existing = await findOrderByRequestKey(input.requestKey);
   if (existing) {
-    if (existing.fileIds.join(",") !== input.fileIds.join(",")) {
+    if (existing.userId !== input.userId || existing.fileIds.join(",") !== input.fileIds.join(",")) {
       throw new CheckoutError("Request key already used");
     }
     return existing;
@@ -43,6 +44,7 @@ async function orderForRequest(input: {
 
   try {
     return await insertPendingOrder({
+      userId: input.userId,
       requestKey: input.requestKey,
       fileIds: input.fileIds,
       amount: input.amount,
@@ -57,7 +59,7 @@ async function orderForRequest(input: {
       throw error;
     }
     const raced = await findOrderByRequestKey(input.requestKey);
-    if (!raced || raced.fileIds.join(",") !== input.fileIds.join(",")) {
+    if (!raced || raced.userId !== input.userId || raced.fileIds.join(",") !== input.fileIds.join(",")) {
       throw new CheckoutError("Request key already used");
     }
     return raced;
@@ -65,6 +67,7 @@ async function orderForRequest(input: {
 }
 
 export async function createCheckout(input: {
+  userId?: string | null;
   fileId?: string;
   fileIds?: string[];
   requestKey: string;
@@ -89,6 +92,7 @@ export async function createCheckout(input: {
   }
 
   const order = await orderForRequest({
+    userId: input.userId ?? null,
     requestKey: input.requestKey,
     fileIds: ids,
     amount: queuePrice(files.length).total,

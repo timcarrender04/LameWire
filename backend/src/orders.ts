@@ -1,10 +1,12 @@
 import { db } from "../prisma/db";
 import type { Models } from "../prisma/contract";
+import { normalizePurchaseEmail } from "./purchases";
 
 export type OrderStatus = "pending" | "paid" | "failed";
 
 export type Order = {
   id: string;
+  userId: string | null;
   requestKey: string;
   fileIds: string[];
   amount: number;
@@ -22,6 +24,7 @@ export type Order = {
 };
 
 export type NewOrder = {
+  userId?: string | null;
   requestKey: string;
   fileIds: string[];
   amount: number;
@@ -55,6 +58,7 @@ function toOrder(row: OrderRow): Order {
   }
   return {
     id: row.id,
+    userId: row.userId,
     requestKey: row.requestKey,
     fileIds: decodeList(row.fileId),
     amount: row.amount,
@@ -97,6 +101,7 @@ export async function findOrder(id: string): Promise<Order | undefined> {
 
 export async function insertPendingOrder(input: NewOrder): Promise<Order> {
   const row = await db.orm.public.Order.create({
+    userId: input.userId ?? null,
     requestKey: input.requestKey,
     fileId: encodeList(input.fileIds),
     amount: input.amount,
@@ -161,6 +166,7 @@ export async function updateOrder(
 export async function consumeStripeEvent(input: {
   eventId: string;
   orderId: string | null;
+  payment: { email: string | null } | null;
   decide: (order: Order) => OrderProgress | null;
 }): Promise<"duplicate" | "missing-order" | "recorded"> {
   return db.transaction(async (tx) => {
@@ -174,12 +180,27 @@ export async function consumeStripeEvent(input: {
       if (!row) {
         return "missing-order";
       }
-      const next = input.decide(toOrder(row));
+      const order = toOrder(row);
+      const next = input.decide(order);
       if (next) {
         await tx.orm.public.Order.where({ id: input.orderId }).updateAndCount({
           status: next.status,
           stripeSessionId: next.stripeSessionId,
         });
+        // The order lock also serializes different events for the same session.
+        // A success-page refresh may already have marked the order paid.
+        if (input.payment && next.status === "paid" && next.stripeSessionId &&
+            !await tx.orm.public.Purchase.where({ orderId: order.id }).first()) {
+          await tx.orm.public.Purchase.create({
+            orderId: order.id,
+            stripeSessionId: next.stripeSessionId,
+            userId: order.userId,
+            guestEmail: order.userId ? null : normalizePurchaseEmail(input.payment.email),
+            fileIds: order.fileIds,
+            amount: order.amount,
+            currency: order.currency,
+          });
+        }
       }
     }
 
@@ -215,6 +236,7 @@ export async function clearDownloadEmailClaim(orderId: string): Promise<void> {
 }
 
 export async function clearOrdersForTests(): Promise<void> {
+  await db.orm.public.Purchase.where((fields) => fields.orderId.neq("")).deleteAll();
   await db.orm.public.StripeEvent.where((fields) => fields.id.neq("")).deleteAll();
   await db.orm.public.Order.where((fields) => fields.id.neq("")).deleteAll();
 }
