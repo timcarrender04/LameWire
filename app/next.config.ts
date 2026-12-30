@@ -32,6 +32,7 @@ const nextConfig: NextConfig = {
     const backend = process.env.API_URL ?? apiUrl;
     return [
       { source: "/api/checkout", destination: backend + "/checkout" },
+      { source: "/api/purchases", destination: backend + "/purchases" },
       { source: "/api/download/:sessionId", destination: backend + "/download/:sessionId" },
     ];
   },

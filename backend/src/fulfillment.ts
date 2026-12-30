@@ -86,6 +86,9 @@ async function applyEvent(
   const result = await consumeStripeEvent({
     eventId,
     orderId: sessionOrderId(session),
+    payment: session.payment_status === "paid"
+      ? { email: session.customer_details?.email ?? session.customer_email ?? null }
+      : null,
     decide: (order) => progressFor(session, order),
   });
   if (result === "missing-order") {

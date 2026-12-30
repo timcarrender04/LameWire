@@ -4,13 +4,17 @@ import assert from "node:assert/strict";
 import Stripe from "stripe";
 import { catalog } from "../../app/src/shared/catalog";
 import { app } from "./app";
+import { signSessionToken } from "./auth";
+import { linkGuestPurchases } from "./purchases";
 import { getStripe } from "./stripe";
 import { createCheckout } from "./checkout";
-import { processWebhook } from "./fulfillment";
+import { processWebhook, syncOrderFromSession } from "./fulfillment";
 import { clearOrdersForTests, findOrder, findOrderByRequestKey, insertPendingOrder } from "./orders";
 import { db } from "../prisma/db";
 
 process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
+process.env.SESSION_SECRET = "purchase-test-secret";
+process.env.DEMO_MODE = "false";
 const WEBHOOK_SECRET = "whsec_test_secret_value";
 const ORIGIN = "http://localhost:3000";
 process.env.FRONTEND_ORIGIN = ORIGIN;
@@ -353,6 +357,95 @@ describe("payments", { concurrency: 1 }, () => {
         sendEmail,
       });
     }
+
+    it("records the signed-in buyer once and restricts history to that buyer", async (t) => {
+      const fileIds = ["fountain-pen-stand", "portrait-medallion"];
+      const bearer = (id: string) => "Bearer " + signSessionToken(id, process.env.SESSION_SECRET!);
+      const checkout = (authorization?: string) => app.request("/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-user-id": "bob",
+          ...(authorization && { authorization }) },
+        body: JSON.stringify({ fileIds, requestKey: REQUEST_KEY, userId: "bob" }),
+      });
+      t.mock.method(getStripe().checkout.sessions, "create", async () => session({ amount_total: 198 }));
+      assert.equal((await checkout("Bearer alice.invalid")).status, 401);
+      assert.equal((await checkout(bearer("alice"))).status, 200);
+      assert.equal((await checkout(bearer("bob"))).status, 400);
+      assert.equal((await checkout()).status, 400);
+      const order = await findOrderByRequestKey(REQUEST_KEY);
+      assert.equal(order?.userId, "alice");
+      assert.ok(order);
+      const paid = session({
+        amount_total: 198, customer_email: "someone@example.com",
+        metadata: { order_id: order.id, file_ids: fileIds.join(",") },
+      });
+      const stripe = stripeWith({ retrieve: async () => paid });
+      await syncOrderFromSession(paid);
+      assert.deepEqual(await db.orm.public.Purchase.all(), []);
+      const send = (id: string) => deliver(stripe, id, "checkout.session.completed", paid.id);
+      for (const result of await Promise.all([send("evt_a"), send("evt_b")])) {
+        assert.equal(result.status, 200);
+      }
+      assert.equal((await send("evt_a")).status, 200);
+      const rows = await db.orm.public.Purchase.all();
+      assert.equal(rows.length, 1);
+      const { purchasedAt } = rows[0];
+      assert.ok(Number.isFinite(purchasedAt.getTime()));
+      const purchase = { orderId: order.id, fileIds, amount: 198, currency: "usd" };
+      assert.deepEqual(rows[0], {
+        ...purchase, purchasedAt, userId: "alice", guestEmail: null, stripeSessionId: paid.id,
+      });
+
+      const history = (authorization: string, query = "") => app.request("/purchases" + query, {
+        headers: { authorization, "x-user-id": "alice" },
+      });
+      const mine = await history(bearer("alice"));
+      assert.equal(mine.headers.get("Cache-Control"), "private, no-store");
+      assert.deepEqual(await mine.json(), {
+        purchases: [{ ...purchase, purchasedAt: purchasedAt.toISOString() }],
+      });
+      assert.deepEqual(await (await history(bearer("bob"))).json(), { purchases: [] });
+      assert.equal((await history(bearer("bob"), "?userId=alice")).status, 403);
+      assert.equal((await history("Bearer alice.invalid")).status, 401);
+      assert.equal((await app.request("/purchases", { headers: { "x-user-id": "alice" } })).status, 401);
+    });
+
+    it("links a guest payment only to a verified matching account and preserves ownership", async () => {
+      const orderId = await seedPaidOrder();
+      const paid = session({
+        metadata: { order_id: orderId, file_id: "fountain-pen-stand" },
+        customer_details: { email: "Buyer@Example.com" } as Stripe.Checkout.Session.CustomerDetails,
+      });
+      const stripe = stripeWith({ retrieve: async () => paid });
+      const send = (id: string) => deliver(stripe, id, "checkout.session.completed", paid.id, async () => {});
+      await send("evt_guest");
+      const row = () => db.orm.public.Purchase.where({ orderId }).first();
+      assert.equal((await row())?.guestEmail, "buyer@example.com");
+      const buyer = { userId: "buyer", email: " buyer@example.com ", emailVerified: true };
+      await linkGuestPurchases({ ...buyer, emailVerified: false });
+      await linkGuestPurchases({ ...buyer, email: "other@example.com" });
+      assert.equal((await row())?.userId, null);
+      await linkGuestPurchases(buyer);
+      await send("evt_guest_later");
+      await linkGuestPurchases({ ...buyer, userId: "other" });
+      assert.equal((await row())?.userId, "buyer");
+      assert.equal((await row())?.guestEmail, null);
+    });
+
+    it("does not record unpaid or mismatched payments", async () => {
+      const orderId = await seedPaidOrder();
+      for (const [index, override] of [
+        { payment_status: "unpaid" as const }, { amount_total: 1 }, { currency: "eur" },
+      ].entries()) {
+        const current = session({
+          metadata: { order_id: orderId, file_id: "fountain-pen-stand" }, ...override,
+        });
+        const stripe = stripeWith({ retrieve: async () => current });
+        const result = await deliver(stripe, "evt_bad_" + index, "checkout.session.completed", current.id);
+        assert.equal(result.status, 200);
+        assert.deepEqual(await db.orm.public.Purchase.all(), []);
+      }
+    });
 
     it("ignores a duplicate event", async () => {
       const orderId = await seedPaidOrder();

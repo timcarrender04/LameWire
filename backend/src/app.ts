@@ -1,4 +1,5 @@
 import { verifySessionToken } from "./auth";
+import { listPurchases } from "./purchases";
 import { getLiveStoreStats, isAdminUser } from "./monitor";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
@@ -22,7 +23,13 @@ function frontendOrigin(): string {
 const checkoutCors = cors({
   origin: frontendOrigin(),
   allowMethods: ["POST", "OPTIONS"],
-  allowHeaders: ["Content-Type"],
+  allowHeaders: ["Content-Type", "Authorization"],
+});
+
+const purchasesCors = cors({
+  origin: frontendOrigin(),
+  allowMethods: ["GET", "OPTIONS"],
+  allowHeaders: ["Authorization"],
 });
 
 const favoritesCors = cors({
@@ -48,6 +55,11 @@ app.use("*", async (c, next) => {
 app.options("/checkout", checkoutCors);
 
 app.post("/checkout", checkoutCors, async (c) => {
+  const authorization = c.req.header("Authorization");
+  const userId = verifySessionToken(authorization);
+  if (authorization !== undefined && !userId) {
+    return c.json({ error: "Invalid session" }, 401);
+  }
   const body = await c.req.json().catch(() => null);
   if (!body || typeof body.requestKey !== "string" ||
       (body.fileId !== undefined && body.fileIds !== undefined)) {
@@ -60,6 +72,7 @@ app.post("/checkout", checkoutCors, async (c) => {
 
   try {
     const result = await createCheckout({
+      userId,
       fileIds,
       requestKey: body.requestKey,
       origin: frontendOrigin(),
@@ -73,6 +86,19 @@ app.post("/checkout", checkoutCors, async (c) => {
     console.error("Checkout failed:", error instanceof Error ? error.message : "unknown error");
     return c.json({ error: "Checkout failed" }, 500);
   }
+});
+
+app.options("/purchases", purchasesCors);
+
+app.get("/purchases", purchasesCors, async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const userId = verifySessionToken(c.req.header("Authorization"));
+  if (!userId) return c.json({ error: "Sign in required" }, 401);
+  const requested = c.req.query("userId");
+  if (requested !== undefined && requested !== userId) {
+    return c.json({ error: "Forbidden" }, 403);
+  }
+  return c.json({ purchases: await listPurchases(userId) });
 });
 
 app.get("/checkout/sessions/:sessionId", async (c) => {

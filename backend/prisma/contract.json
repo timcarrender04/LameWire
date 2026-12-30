@@ -12,6 +12,10 @@
       "model": "Order",
       "namespace": "public"
     },
+    "Purchase": {
+      "model": "Purchase",
+      "namespace": "public"
+    },
     "StripeEvent": {
       "model": "StripeEvent",
       "namespace": "public"
@@ -205,6 +209,13 @@
                   "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
+              },
+              "userId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {},
@@ -251,10 +262,110 @@
                 },
                 "successUrl": {
                   "column": "successUrl"
+                },
+                "userId": {
+                  "column": "userId"
                 }
               },
               "namespaceId": "public",
               "table": "Order"
+            }
+          },
+          "Purchase": {
+            "fields": {
+              "amount": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "currency": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "fileIds": {
+                "many": {
+                  "elementNullable": false
+                },
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "guestEmail": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "orderId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "purchasedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "stripeSessionId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "amount": {
+                  "column": "amount"
+                },
+                "currency": {
+                  "column": "currency"
+                },
+                "fileIds": {
+                  "column": "fileIds"
+                },
+                "guestEmail": {
+                  "column": "guestEmail"
+                },
+                "orderId": {
+                  "column": "orderId"
+                },
+                "purchasedAt": {
+                  "column": "purchasedAt"
+                },
+                "stripeSessionId": {
+                  "column": "stripeSessionId"
+                },
+                "userId": {
+                  "column": "userId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "Purchase"
             }
           },
           "StripeEvent": {
@@ -444,6 +555,11 @@
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
                 }
               },
               "foreignKeys": [],
@@ -464,6 +580,99 @@
                     "requestKey"
                   ]
                 },
+                {
+                  "columns": [
+                    "stripeSessionId"
+                  ]
+                }
+              ]
+            },
+            "Purchase": {
+              "checks": [
+                {
+                  "expression": "array_position(\"fileIds\", NULL) IS NULL",
+                  "name": "Purchase_fileIds_elem_not_null_0e7847db",
+                  "prefix": "Purchase_fileIds_elem_not_null"
+                }
+              ],
+              "columns": {
+                "amount": {
+                  "codecId": "pg/int4@1",
+                  "dataType": "pg/int4",
+                  "nullable": false
+                },
+                "currency": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "fileIds": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "many": {
+                    "elementNullable": false
+                  },
+                  "nullable": false
+                },
+                "guestEmail": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                },
+                "orderId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "purchasedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "stripeSessionId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "dataType": "pg/text",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "guestEmail"
+                  ],
+                  "name": "Purchase_guestEmail_idx_623f635a",
+                  "prefix": "Purchase_guestEmail_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "purchasedAt"
+                  ],
+                  "name": "Purchase_userId_purchasedAt_idx_a68bff61",
+                  "prefix": "Purchase_userId_purchasedAt_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "orderId"
+                ]
+              },
+              "uniques": [
                 {
                   "columns": [
                     "stripeSessionId"
@@ -516,7 +725,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "6f977c514f57018311db3aff06ee2bf7a866bbf3ddb1a6e4eb8f7d3cc925ca4f"
+    "storageHash": "8fbd54df0f22aa0bf082a286b5119cdac73fa13ae4dcdb574d83b4cd8fa57401"
   },
   "execution": {
     "executionHash": "6fde4a201d5b3ce0d6ecec6905a20d93786665187bd59a75205795215340e523",

@@ -9,6 +9,7 @@ enum OrderStatus {
 
 model Order {
   id                  String      @id @onCreate(uuid())
+  userId              String?
   requestKey          String      @unique
   fileId              String
   amount              Int
@@ -22,6 +23,20 @@ model Order {
   cancelUrl           String
   productName         String
   downloadEmailSentAt DateTime?
+}
+
+model Purchase {
+  orderId          String   @id
+  stripeSessionId  String   @unique
+  userId           String?
+  guestEmail       String?
+  fileIds          String[]
+  amount           Int
+  currency         String
+  purchasedAt      DateTime @default(now())
+
+  @@index([userId, purchasedAt])
+  @@index([guestEmail])
 }
 
 model StripeEvent {
